@@ -604,8 +604,44 @@ body:has(#loginScreen:not(.hidden)) {
   margin-block: auto;
 }
 
-#studentDashboard,
-#studentDashboard.school-workspace {
+/* STRICT ROLE-BASED PORTAL ISOLATION */
+#studentDashboard.hidden,
+#studentDashboard.school-workspace.hidden,
+#staffDashboard.hidden,
+#adminPanel.hidden,
+#feeLockScreen.hidden,
+#loginScreen.hidden,
+.dashboard.hidden,
+.workspace-page.hidden,
+.staff-workspace-page.hidden,
+.admin-workspace-page.hidden,
+body[data-active-portal="auth"] #studentDashboard,
+body[data-active-portal="auth"] #staffDashboard,
+body[data-active-portal="auth"] #adminPanel,
+body[data-active-portal="auth"] #feeLockScreen,
+body[data-active-portal="fee-lock"] #studentDashboard,
+body[data-active-portal="fee-lock"] #staffDashboard,
+body[data-active-portal="fee-lock"] #adminPanel,
+body[data-active-portal="student"] #staffDashboard,
+body[data-active-portal="student"] #adminPanel,
+body[data-active-portal="student"] #feeLockScreen,
+body[data-active-portal="student"] .staff-workspace-page,
+body[data-active-portal="student"] .admin-workspace-page,
+body[data-active-portal="staff"] #studentDashboard,
+body[data-active-portal="staff"] #adminPanel,
+body[data-active-portal="staff"] #feeLockScreen,
+body[data-active-portal="staff"] .workspace-page,
+body[data-active-portal="staff"] .admin-workspace-page,
+body[data-active-portal="admin"] #studentDashboard,
+body[data-active-portal="admin"] #staffDashboard,
+body[data-active-portal="admin"] #feeLockScreen,
+body[data-active-portal="admin"] .workspace-page,
+body[data-active-portal="admin"] .staff-workspace-page {
+  display: none !important;
+}
+
+#studentDashboard:not(.hidden),
+#studentDashboard.school-workspace:not(.hidden) {
   max-width: 1440px !important;
 }
 
@@ -1332,7 +1368,7 @@ textarea:focus {
 }
 
 @media (min-width: 1101px) {
-  #studentDashboard.school-workspace {
+  body[data-active-portal="student"] #studentDashboard.school-workspace:not(.hidden) {
     display: grid !important;
     grid-template-columns: minmax(230px, 260px) minmax(0, 1fr);
     align-items: start;

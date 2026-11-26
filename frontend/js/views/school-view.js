@@ -31,12 +31,16 @@ const SchoolView = {
     }
 
     this.hideAllDashboards();
+    if (document.body) {
+      document.body.setAttribute('data-active-portal', 'admin');
+    }
 
     const adminPanel = this.element('adminPanel') || this.element('adminDashboard');
     if (adminPanel) {
       adminPanel.style.display = 'block';
       adminPanel.classList.remove('hidden');
     }
+    this.switchAdminPage('overview');
 
     const headerUser = this.element('headerUser');
     const adminName = this.element('adminName');
@@ -93,12 +97,16 @@ const SchoolView = {
     }
 
     this.hideAllDashboards();
+    if (document.body) {
+      document.body.setAttribute('data-active-portal', 'staff');
+    }
 
     const staffDashboard = this.element('staffDashboard');
     if (staffDashboard) {
       staffDashboard.style.display = 'block';
       staffDashboard.classList.remove('hidden');
     }
+    this.switchStaffPage('overview');
 
     const headerUser = this.element('headerUser');
     const staffName = this.element('staffName');
@@ -273,6 +281,9 @@ const SchoolView = {
     const feeLockScreen = this.element('feeLockScreen');
 
     if (!isPaid) {
+      if (document.body) {
+        document.body.setAttribute('data-active-portal', 'fee-lock');
+      }
       if (feeLockScreen) {
         feeLockScreen.style.display = 'block';
         feeLockScreen.classList.remove('hidden');
@@ -295,6 +306,10 @@ const SchoolView = {
     if (feeLockScreen) {
       feeLockScreen.style.display = 'none';
       feeLockScreen.classList.add('hidden');
+    }
+
+    if (document.body) {
+      document.body.setAttribute('data-active-portal', 'student');
     }
 
     const studentDashboard = this.element('studentDashboard') || this.element('studentPanel');
@@ -344,12 +359,22 @@ const SchoolView = {
 
   /* Helper to clear visible dashboards before rendering active panel */
   hideAllDashboards() {
+    if (document.body) {
+      document.body.setAttribute('data-active-portal', 'auth');
+    }
     ['adminPanel', 'adminDashboard', 'staffDashboard', 'studentDashboard', 'studentPanel', 'feeLockScreen'].forEach(id => {
       const el = this.element(id);
       if (el) {
         el.style.display = 'none';
         el.classList.add('hidden');
+        if (id === 'studentDashboard' || id === 'studentPanel') {
+          el.classList.remove('school-workspace');
+        }
       }
+    });
+    document.querySelectorAll('.workspace-page, .staff-workspace-page, .admin-workspace-page').forEach(page => {
+      page.style.display = 'none';
+      page.classList.add('hidden');
     });
   },
 

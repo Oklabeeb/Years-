@@ -861,15 +861,16 @@
     .card { padding:1rem; }
   }
   .header-user { color:rgba(255,255,255,.82); font-size:.84rem; font-weight:600; }
-  #studentDashboard,
-  #studentDashboard.school-workspace {
+  #studentDashboard:not(.hidden),
+  #studentDashboard.school-workspace:not(.hidden) {
     display: block !important;
     width: 100% !important;
     max-width: 1320px !important;
     margin: 0 auto !important;
     padding: 1.25rem clamp(1rem, 2.5vw, 2.5rem) 4rem !important;
   }
-  #studentDashboard.hidden {
+  #studentDashboard.hidden,
+  #studentDashboard.school-workspace.hidden {
     display: none !important;
   }
   .workspace-main {
@@ -3783,9 +3784,9 @@
     gap: 0.3rem;
   }
 </style>
-<link rel="stylesheet" href="portal-design.css?v=16">
+<link rel="stylesheet" href="portal-design.css?v=17">
 </head>
-<body class="welcome-active">
+<body class="welcome-active" data-active-portal="auth">
 
 <div id="welcomeScreen" class="welcome-screen" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
   <div class="welcome-animation" id="welcomeAnimation">
@@ -4053,7 +4054,7 @@
 </div>
 
 <!-- STUDENT DASHBOARD -->
-<div id="studentDashboard" class="dashboard school-workspace hidden">
+<div id="studentDashboard" class="dashboard hidden" style="display:none;">
   
   <!-- STICKY WORKSPACE NAVIGATION BAR (COLLAPSED DROPDOWN) -->
   <div class="workspace-sticky-header" id="workspaceStickyHeader">
@@ -5667,8 +5668,6 @@
           </div>
           <span class="feature-hub-action">Open Chat →</span>
         </div>
-      </div>
-    </div>
       </div>
     </div>
   </div> <!-- /#staffPage-overview -->
@@ -10116,9 +10115,9 @@
 
 <!-- JavaScript Modules -->
 <script src="js/libs/chart.umd.min.js"></script>
-<script src="js/models/school-model.js?v=41"></script>
-<script src="js/views/school-view.js?v=41"></script>
-<script src="js/controllers/school-controller.js?v=41"></script>
-<script src="js/app.js?v=41"></script>
+<script src="js/models/school-model.js?v=42"></script>
+<script src="js/views/school-view.js?v=42"></script>
+<script src="js/controllers/school-controller.js?v=42"></script>
+<script src="js/app.js?v=42"></script>
 </body>
 </html>

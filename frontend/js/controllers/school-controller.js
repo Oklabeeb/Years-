@@ -3297,9 +3297,10 @@ const schoolController = {
 
     const role = (schoolModel.user && schoolModel.user.role)
       ? schoolModel.user.role.toLowerCase()
-      : (!document.getElementById('studentDashboard')?.classList.contains('hidden') ? 'student'
-        : (!document.getElementById('staffDashboard')?.classList.contains('hidden') ? 'staff'
-          : (!document.getElementById('adminDashboard')?.classList.contains('hidden') ? 'admin' : '')));
+      : (document.body?.getAttribute('data-active-portal') ||
+        (!document.getElementById('studentDashboard')?.classList.contains('hidden') ? 'student'
+          : (!document.getElementById('staffDashboard')?.classList.contains('hidden') ? 'staff'
+            : (!document.getElementById('adminPanel')?.classList.contains('hidden') ? 'admin' : ''))));
 
     if (role === 'student' && typeof window.selectWorkspaceDropdownItem === 'function') {
       await window.selectWorkspaceDropdownItem('chat');
