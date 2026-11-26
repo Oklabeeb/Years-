@@ -3290,13 +3290,38 @@ const schoolController = {
     }
   },
 
-  async openCampusChatModal() {
+  async openPortalChat() {
+    this.closeCampusChatModal();
+
+    const role = (schoolModel.user && schoolModel.user.role)
+      ? schoolModel.user.role.toLowerCase()
+      : (!document.getElementById('studentDashboard')?.classList.contains('hidden') ? 'student'
+        : (!document.getElementById('staffDashboard')?.classList.contains('hidden') ? 'staff'
+          : (!document.getElementById('adminDashboard')?.classList.contains('hidden') ? 'admin' : '')));
+
+    if (role === 'student' && typeof window.selectWorkspaceDropdownItem === 'function') {
+      await window.selectWorkspaceDropdownItem('chat');
+      return;
+    }
+    if (role === 'staff' && typeof window.selectStaffWorkspaceDropdownItem === 'function') {
+      await window.selectStaffWorkspaceDropdownItem('chat');
+      return;
+    }
+    if (role === 'admin' && typeof window.selectAdminWorkspaceDropdownItem === 'function') {
+      await window.selectAdminWorkspaceDropdownItem('chat');
+      return;
+    }
+
     const modal = document.getElementById('campusChatModal');
     if (modal) {
       modal.classList.remove('hidden');
       modal.style.display = 'flex';
     }
     await this.openCampusChat('modalChatMount', true);
+  },
+
+  async openCampusChatModal() {
+    await this.openPortalChat();
   },
 
   closeCampusChatModal() {
@@ -4186,36 +4211,19 @@ const schoolController = {
     } catch (e) {}
   },
 
-  handleChatNotificationClick(msg) {
+  async handleChatNotificationClick(msg) {
     const targetMsg = msg || SchoolView._activeNotificationMsg;
     SchoolView.hideChatDropdownNotification();
     if (!schoolModel.user) return;
 
-    const role = schoolModel.user.role;
-    if (role === 'student') {
-      if (typeof openWorkspace === 'function') {
-        openWorkspace('chat');
-      }
-    } else if (role === 'staff') {
-      if (typeof selectStaffWorkspaceDropdownItem === 'function') {
-        selectStaffWorkspaceDropdownItem('chat');
-      }
-    } else if (role === 'admin') {
-      if (typeof selectAdminWorkspaceDropdownItem === 'function') {
-        selectAdminWorkspaceDropdownItem('chat');
-      }
-    } else {
-      this.openCampusChatModal();
-    }
+    await this.openPortalChat();
 
     if (targetMsg) {
-      setTimeout(() => {
-        if (targetMsg.channel_type === 'direct' && targetMsg.sender_id) {
-          this.selectChatTarget('direct', targetMsg.sender_id);
-        } else {
-          this.selectChatTarget('group', 'general');
-        }
-      }, 350);
+      if (targetMsg.channel_type === 'direct' && targetMsg.sender_id) {
+        await this.selectChatTarget('direct', targetMsg.sender_id);
+      } else {
+        await this.selectChatTarget('group', 'general');
+      }
     }
   },
 

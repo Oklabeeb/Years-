@@ -5151,6 +5151,14 @@ const SchoolView = {
     const mount = document.getElementById(mountTargetId);
     if (!mount) return;
 
+    // Prevent duplicate internal chat element IDs across inactive portal/modal chat mounts
+    ['studentChatMount', 'staffChatMount', 'adminChatMount', 'modalChatMount'].forEach(id => {
+      if (id !== mountTargetId) {
+        const otherMount = document.getElementById(id);
+        if (otherMount) otherMount.innerHTML = '';
+      }
+    });
+
     const myUser = currentUser || (sidebarData && sidebarData.current_user) || {};
     const myName = this.escapeHtml(myUser.name || 'User');
     const myRole = (myUser.role || 'student').toLowerCase();

@@ -3846,7 +3846,7 @@
     <button type="button" class="btn-sm btn-sm-outline" id="headerChangePasswordBtn" onclick="schoolController.openChangePasswordModal()" title="Change account password" style="display:inline-flex; align-items:center; gap:.35rem; padding:.35rem .75rem; font-size:.78rem; font-weight:750; border-radius:8px;">
       🔑 <span>Password</span>
     </button>
-    <button type="button" class="icon-btn" id="headerChatBtn" onclick="schoolController.openCampusChatModal()" title="Campus Messenger & Direct Messages" style="position:relative;" aria-label="Campus Chat">
+    <button type="button" class="icon-btn" id="headerChatBtn" onclick="schoolController.openPortalChat()" title="Campus Messenger & Direct Messages" style="position:relative;" aria-label="Campus Chat">
       💬
       <span class="chat-header-badge hidden" id="headerChatBadge">0</span>
     </button>
@@ -5103,6 +5103,14 @@
 
     <!-- STUDENT CAMPUS CHAT & DMs PAGE -->
     <section class="workspace-page hidden" id="page-chat">
+      <div class="workspace-page-top-nav">
+        <div class="workspace-crumb">
+          <button type="button" class="btn-sm btn-sm-outline" onclick="openWorkspace('dashboard')">← Back to Dashboard</button>
+          <span>/</span>
+          <strong>Campus Chat & Direct Messages</strong>
+        </div>
+        <span class="badge badge-blue">Live Messaging</span>
+      </div>
       <div id="studentChatMount"></div>
     </section>
   </main>
@@ -10013,9 +10021,9 @@
 
 <!-- JavaScript Modules -->
 <script src="js/libs/chart.umd.min.js"></script>
-<script src="js/models/school-model.js?v=37"></script>
-<script src="js/views/school-view.js?v=37"></script>
-<script src="js/controllers/school-controller.js?v=37"></script>
-<script src="js/app.js?v=37"></script>
+<script src="js/models/school-model.js?v=38"></script>
+<script src="js/views/school-view.js?v=38"></script>
+<script src="js/controllers/school-controller.js?v=38"></script>
+<script src="js/app.js?v=38"></script>
 </body>
 </html>
