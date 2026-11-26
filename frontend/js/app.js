@@ -1313,15 +1313,72 @@ window.selectPortalTheme = function(themeId, event) {
   window.closeAllThemeDropdowns();
 };
 
+window._activeThemeTriggerBtn = null;
+
+window.ensureGlobalFloatingThemeMenu = function() {
+  let floating = document.getElementById('globalFloatingThemeMenu');
+  if (!floating && document.body) {
+    floating = document.createElement('div');
+    floating.id = 'globalFloatingThemeMenu';
+    floating.className = 'theme-dropdown-panel hidden';
+    floating.setAttribute('role', 'menu');
+    floating.setAttribute('aria-label', 'Choose personal portal theme');
+    floating.innerHTML = `
+      <div class="theme-dropdown-header">
+        <span>Personal Portal Themes</span>
+        <span>10 Styles</span>
+      </div>
+      <div class="theme-options-grid" data-theme-options-mount></div>
+    `;
+    document.body.appendChild(floating);
+  }
+  return floating;
+};
+
+window.positionFloatingThemeMenu = function(btn) {
+  const menu = window.ensureGlobalFloatingThemeMenu();
+  if (!menu || !btn) return;
+
+  const rect = btn.getBoundingClientRect();
+  const vw = window.innerWidth || document.documentElement.clientWidth;
+  const vh = window.innerHeight || document.documentElement.clientHeight;
+  const menuWidth = Math.min(290, vw - 24);
+  menu.style.width = `${menuWidth}px`;
+
+  // Horizontal alignment: align right edge on right half of viewport, left edge on left half
+  const btnCenter = rect.left + rect.width / 2;
+  let left = btnCenter > vw / 2 ? (rect.right - menuWidth) : rect.left;
+  left = Math.max(12, Math.min(left, vw - menuWidth - 12));
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.right = 'auto';
+
+  // Vertical alignment: place below button if space permits, otherwise above button
+  const spaceBelow = vh - rect.bottom - 12;
+  const spaceAbove = rect.top - 12;
+  if (spaceBelow >= 260 || spaceBelow >= spaceAbove) {
+    menu.style.top = `${Math.round(rect.bottom + 8)}px`;
+    menu.style.bottom = 'auto';
+    menu.style.maxHeight = `${Math.max(180, Math.min(440, spaceBelow))}px`;
+  } else {
+    menu.style.top = 'auto';
+    menu.style.bottom = `${Math.round(vh - rect.top + 8)}px`;
+    menu.style.maxHeight = `${Math.max(180, Math.min(440, spaceAbove))}px`;
+  }
+};
+
 window.closeAllThemeDropdowns = function() {
-  ['navbarThemeMenu', 'studentBarThemeMenu', 'staffBarThemeMenu', 'adminBarThemeMenu'].forEach(menuId => {
+  const floating = document.getElementById('globalFloatingThemeMenu');
+  if (floating) floating.classList.add('hidden');
+
+  ['navbarThemeMenu', 'studentBarThemeMenu', 'staffBarThemeMenu', 'adminBarThemeMenu', 'studentWsThemeAccList', 'staffWsThemeAccList', 'adminWsThemeAccList'].forEach(menuId => {
     const el = document.getElementById(menuId);
     if (el) el.classList.add('hidden');
   });
-  ['navbarThemeBtn', 'studentBarThemeBtn', 'staffBarThemeBtn', 'adminBarThemeBtn'].forEach(btnId => {
+  ['navbarThemeBtn', 'studentBarThemeBtn', 'staffBarThemeBtn', 'adminBarThemeBtn', 'studentWsThemeAccBtn', 'staffWsThemeAccBtn', 'adminWsThemeAccBtn'].forEach(btnId => {
     const btn = document.getElementById(btnId);
     if (btn) btn.setAttribute('aria-expanded', 'false');
   });
+  window._activeThemeTriggerBtn = null;
 };
 
 window.toggleThemeDropdown = function(menuId, btnId, event) {
@@ -1329,39 +1386,37 @@ window.toggleThemeDropdown = function(menuId, btnId, event) {
     event.stopPropagation();
     event.preventDefault();
   }
-  const menu = document.getElementById(menuId);
   const btn = document.getElementById(btnId);
-  if (!menu) return;
+  const floating = window.ensureGlobalFloatingThemeMenu();
+  if (!floating || !btn) return;
 
-  const wasHidden = menu.classList.contains('hidden');
+  const isSameTriggerOpen = !floating.classList.contains('hidden') && window._activeThemeTriggerBtn === btn;
   window.closeAllThemeDropdowns();
 
-  if (wasHidden) {
+  if (!isSameTriggerOpen) {
+    window._activeThemeTriggerBtn = btn;
     window.renderAllThemeSwitchers();
-    menu.classList.remove('hidden');
-    if (btn) btn.setAttribute('aria-expanded', 'true');
+    floating.classList.remove('hidden');
+    btn.setAttribute('aria-expanded', 'true');
+    window.positionFloatingThemeMenu(btn);
   }
 };
 
 window.toggleWorkspaceThemeAccordion = function(listId, btnId, event) {
-  if (event) {
-    event.stopPropagation();
-    event.preventDefault();
-  }
-  const list = document.getElementById(listId);
-  const btn = document.getElementById(btnId);
-  if (!list) return;
-
-  const isHidden = list.classList.contains('hidden');
-  if (isHidden) {
-    window.renderAllThemeSwitchers();
-    list.classList.remove('hidden');
-    if (btn) btn.setAttribute('aria-expanded', 'true');
-  } else {
-    list.classList.add('hidden');
-    if (btn) btn.setAttribute('aria-expanded', 'false');
-  }
+  window.toggleThemeDropdown(listId, btnId, event);
 };
+
+window.addEventListener('resize', () => {
+  if (window._activeThemeTriggerBtn) {
+    window.positionFloatingThemeMenu(window._activeThemeTriggerBtn);
+  }
+}, { passive: true });
+
+window.addEventListener('scroll', () => {
+  if (window._activeThemeTriggerBtn) {
+    window.positionFloatingThemeMenu(window._activeThemeTriggerBtn);
+  }
+}, { passive: true });
 
 window.toggleTheme = function() {
   const idx = window.PORTAL_THEMES.findIndex(t => t.id === window.currentPortalTheme);
@@ -1727,6 +1782,9 @@ window.selectAdminWorkspaceDropdownItem = async function(pageId) {
 
 // Global click outside listener to auto-close workspace & theme dropdowns
 document.addEventListener('click', (event) => {
+  const clickedFloatingTheme = event.target.closest('#globalFloatingThemeMenu');
+  if (clickedFloatingTheme) return;
+
   const studentContainer = document.getElementById('workspaceDropdownContainer');
   if (studentContainer && !studentContainer.contains(event.target)) {
     closeWorkspaceDropdown();
@@ -1742,7 +1800,7 @@ document.addEventListener('click', (event) => {
     closeAdminWorkspaceDropdown();
   }
 
-  if (!event.target.closest('.theme-switcher-wrap')) {
+  if (!event.target.closest('.theme-switcher-wrap') && !event.target.closest('.ws-theme-accordion')) {
     window.closeAllThemeDropdowns();
   }
 });

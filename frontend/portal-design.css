@@ -356,6 +356,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .app-header {
+  position: relative;
+  z-index: 1050 !important;
   padding: .8rem clamp(1rem, 3vw, 2.75rem);
   background: linear-gradient(115deg, var(--grad-header-1, #082329) 0%, var(--grad-header-2, #11574e) 50%, var(--grad-header-3, #1d539e) 100%);
   border-bottom: 1px solid rgba(255, 255, 255, .16);
@@ -629,9 +631,14 @@ body:has(#loginScreen:not(.hidden)) {
 
 .workspace-btn.open { background: rgba(22, 95, 82, .08) !important; }
 .ws-active-badge { border-radius: 9px !important; }
+.workspace-sticky-header:has(.workspace-dropdown-menu:not(.hidden)) {
+  z-index: 1060 !important;
+}
+
 .workspace-dropdown-menu {
   border-radius: 17px !important;
   box-shadow: var(--portal-shadow) !important;
+  z-index: 1065 !important;
 }
 
 .workspace-heading { margin: .55rem 0 1.35rem; }
@@ -983,19 +990,18 @@ textarea:focus {
 }
 
 .theme-dropdown-panel {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: 280px;
-  max-height: 420px;
+  position: fixed !important;
+  width: min(290px, calc(100vw - 24px));
+  max-height: min(440px, calc(100vh - 24px));
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: .65rem;
   border-radius: 16px;
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--text);
-  box-shadow: 0 22px 50px rgba(0, 0, 0, .26);
-  z-index: 2500;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .34), 0 4px 16px rgba(0, 0, 0, .18);
+  z-index: 2147483000 !important;
 }
 
 .theme-dropdown-header {
@@ -1170,10 +1176,6 @@ textarea:focus {
 
 @media (max-width: 600px) {
   .theme-collapse-label { display: none; }
-  .theme-dropdown-panel {
-    right: -40px;
-    width: min(270px, calc(100vw - 24px));
-  }
 }
 
 @media (min-width: 1101px) and (max-width: 1300px) {
