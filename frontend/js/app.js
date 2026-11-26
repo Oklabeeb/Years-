@@ -4,6 +4,101 @@
 
 window.currentRole = 'admin';
 
+window.PORTAL_THEMES = [
+  {
+    id: 'emerald-ocean',
+    name: 'Emerald Ocean',
+    mode: 'light',
+    desc: 'Teal · Sapphire · Warm Gold',
+    swatch: 'linear-gradient(135deg, #0f6856 0%, #1d5fa8 50%, #e09b2d 100%)',
+    scrollColors: [[15, 104, 86], [29, 95, 168], [224, 155, 45]],
+    track: '#dce9e7'
+  },
+  {
+    id: 'sunrise-coral',
+    name: 'Sunrise Coral',
+    mode: 'light',
+    desc: 'Rose · Sunset Amber · Violet',
+    swatch: 'linear-gradient(135deg, #c2255c 0%, #e8590c 50%, #7950f2 100%)',
+    scrollColors: [[194, 37, 92], [232, 89, 12], [121, 80, 242]],
+    track: '#f8dfe4'
+  },
+  {
+    id: 'royal-amethyst',
+    name: 'Royal Amethyst',
+    mode: 'light',
+    desc: 'Violet · Cobalt · Magenta',
+    swatch: 'linear-gradient(135deg, #5b21b6 0%, #2563eb 50%, #db2777 100%)',
+    scrollColors: [[91, 33, 182], [37, 99, 235], [219, 39, 119]],
+    track: '#e6dff5'
+  },
+  {
+    id: 'sapphire-sky',
+    name: 'Sapphire Breeze',
+    mode: 'light',
+    desc: 'Cobalt · Cyan · Deep Jade',
+    swatch: 'linear-gradient(135deg, #1d4ed8 0%, #0891b2 50%, #d98218 100%)',
+    scrollColors: [[29, 78, 216], [8, 145, 178], [217, 130, 24]],
+    track: '#dbe8fa'
+  },
+  {
+    id: 'forest-meadow',
+    name: 'Forest Botanical',
+    mode: 'light',
+    desc: 'Woodland · Teal · Ochre',
+    swatch: 'linear-gradient(135deg, #166534 0%, #0d9488 50%, #c77d14 100%)',
+    scrollColors: [[22, 101, 52], [13, 148, 136], [199, 125, 20]],
+    track: '#d9ecdc'
+  },
+  {
+    id: 'amber-terracotta',
+    name: 'Golden Terracotta',
+    mode: 'light',
+    desc: 'Copper · Amber · Deep Teal',
+    swatch: 'linear-gradient(135deg, #b44313 0%, #d97706 50%, #0f766e 100%)',
+    scrollColors: [[180, 67, 19], [217, 119, 6], [15, 118, 110]],
+    track: '#f4e2cf'
+  },
+  {
+    id: 'berry-blossom',
+    name: 'Crimson Berry',
+    mode: 'light',
+    desc: 'Ruby · Plum · Tangerine',
+    swatch: 'linear-gradient(135deg, #be185d 0%, #7c3aed 50%, #ea580c 100%)',
+    scrollColors: [[190, 24, 93], [124, 58, 237], [234, 88, 12]],
+    track: '#f5dce8'
+  },
+  {
+    id: 'midnight-aurora',
+    name: 'Midnight Aurora',
+    mode: 'dark',
+    desc: 'Dark · Mint · Sky · Gold',
+    swatch: 'linear-gradient(135deg, #0d3b38 0%, #1d4ed8 50%, #5eead4 100%)',
+    scrollColors: [[94, 234, 212], [56, 189, 248], [251, 191, 36]],
+    track: '#152629'
+  },
+  {
+    id: 'obsidian-galaxy',
+    name: 'Obsidian Galaxy',
+    mode: 'dark',
+    desc: 'Dark · Violet · Azure · Rose',
+    swatch: 'linear-gradient(135deg, #6d28d9 0%, #2563eb 50%, #f472b6 100%)',
+    scrollColors: [[167, 139, 250], [96, 165, 250], [244, 114, 182]],
+    track: '#1a1c36'
+  },
+  {
+    id: 'cyber-sapphire',
+    name: 'Oceanic Night',
+    mode: 'dark',
+    desc: 'Dark · Azure · Aqua · Amber',
+    swatch: 'linear-gradient(135deg, #0284c7 0%, #0d9488 50%, #fbbf24 100%)',
+    scrollColors: [[56, 189, 248], [45, 212, 191], [251, 191, 36]],
+    track: '#10243b'
+  }
+];
+
+window.currentPortalTheme = 'emerald-ocean';
+
 let scrollbarUpdateFrame = 0;
 let pendingScrollbarElement = document.documentElement;
 
@@ -14,17 +109,18 @@ window.updatePortalScrollbar = function(scrollElement) {
   const maxScroll = Math.max(0, element.scrollHeight - viewportHeight);
   const scrollTop = element === root ? (window.scrollY || root.scrollTop) : element.scrollTop;
   const progress = maxScroll ? Math.min(1, Math.max(0, scrollTop / maxScroll)) : 0;
-  const colors = [[22, 95, 82], [32, 88, 164], [233, 130, 150]];
+  const themeObj = window.PORTAL_THEMES.find(t => t.id === window.currentPortalTheme) || window.PORTAL_THEMES[0];
+  const colors = themeObj.scrollColors || [[15, 104, 86], [29, 95, 168], [224, 155, 45]];
   const colorPosition = progress * (colors.length - 1);
   const colorIndex = Math.min(colors.length - 2, Math.floor(colorPosition));
   const colorProgress = colorPosition - colorIndex;
   const color = colors[colorIndex].map((channel, index) =>
     Math.round(channel + (colors[colorIndex + 1][index] - channel) * colorProgress)
   );
-  const isDark = document.body.getAttribute('data-theme') === 'dark';
+  const isDark = document.body && document.body.getAttribute('data-theme') === 'dark';
 
   root.style.setProperty('--scrollbar-thumb', `rgb(${color.join(', ')})`);
-  root.style.setProperty('--scrollbar-track', isDark ? '#172729' : '#dce9e7');
+  root.style.setProperty('--scrollbar-track', themeObj.track || (isDark ? '#152629' : '#dce9e7'));
 };
 
 function schedulePortalScrollbarUpdate(element) {
@@ -1142,11 +1238,135 @@ window.handleLogout = async function(event) {
   await schoolController.logout();
 };
 
-window.toggleTheme = function() {
-  const currentTheme = document.body.getAttribute('data-theme');
-  const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-  document.body.setAttribute('data-theme', newTheme);
+window.getThemeStorageKey = function() {
+  if (typeof schoolModel !== 'undefined' && schoolModel.user && schoolModel.user.id) {
+    const role = (schoolModel.user.role || 'user').toLowerCase();
+    return `years_portal_theme_${role}_${schoolModel.user.id}`;
+  }
+  return 'years_portal_theme_default';
+};
+
+window.renderAllThemeSwitchers = function() {
+  const activeObj = window.PORTAL_THEMES.find(t => t.id === window.currentPortalTheme) || window.PORTAL_THEMES[0];
+
+  document.querySelectorAll('[data-active-theme-swatch]').forEach(el => {
+    el.style.background = activeObj.swatch;
+  });
+  document.querySelectorAll('[data-active-theme-label]').forEach(el => {
+    el.textContent = activeObj.name;
+  });
+
+  const optionsHtml = window.PORTAL_THEMES.map(theme => {
+    const isActive = theme.id === activeObj.id;
+    return `
+      <button type="button" class="theme-option-item ${isActive ? 'active' : ''}" role="menuitemradio" aria-checked="${isActive}" onclick="selectPortalTheme('${theme.id}', event)">
+        <span class="theme-option-swatch" style="background: ${theme.swatch};"></span>
+        <span class="theme-option-meta">
+          <span class="theme-option-name">${theme.name}</span>
+          <span class="theme-option-mode">${theme.desc}</span>
+        </span>
+        ${isActive ? '<span class="theme-option-check" aria-hidden="true">✓</span>' : ''}
+      </button>
+    `;
+  }).join('');
+
+  document.querySelectorAll('[data-theme-options-mount]').forEach(mount => {
+    mount.innerHTML = optionsHtml;
+  });
+};
+
+window.applyPortalTheme = function(themeId, persist = true) {
+  const found = window.PORTAL_THEMES.find(t => t.id === themeId) || window.PORTAL_THEMES[0];
+  window.currentPortalTheme = found.id;
+
+  if (document.documentElement) {
+    document.documentElement.setAttribute('data-portal-theme', found.id);
+    document.documentElement.setAttribute('data-theme', found.mode);
+  }
+  if (document.body) {
+    document.body.setAttribute('data-portal-theme', found.id);
+    document.body.setAttribute('data-theme', found.mode);
+  }
+
+  if (persist) {
+    try {
+      localStorage.setItem(window.getThemeStorageKey(), found.id);
+      localStorage.setItem('years_portal_theme_default', found.id);
+    } catch (e) {}
+  }
+
+  window.renderAllThemeSwitchers();
   window.updatePortalScrollbar();
+};
+
+window.loadPersonalPortalTheme = function() {
+  let saved = null;
+  try {
+    saved = localStorage.getItem(window.getThemeStorageKey()) || localStorage.getItem('years_portal_theme_default');
+  } catch (e) {}
+  window.applyPortalTheme(saved || 'emerald-ocean', false);
+};
+
+window.selectPortalTheme = function(themeId, event) {
+  if (event) event.stopPropagation();
+  window.applyPortalTheme(themeId, true);
+  window.closeAllThemeDropdowns();
+};
+
+window.closeAllThemeDropdowns = function() {
+  ['navbarThemeMenu', 'studentBarThemeMenu', 'staffBarThemeMenu', 'adminBarThemeMenu'].forEach(menuId => {
+    const el = document.getElementById(menuId);
+    if (el) el.classList.add('hidden');
+  });
+  ['navbarThemeBtn', 'studentBarThemeBtn', 'staffBarThemeBtn', 'adminBarThemeBtn'].forEach(btnId => {
+    const btn = document.getElementById(btnId);
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  });
+};
+
+window.toggleThemeDropdown = function(menuId, btnId, event) {
+  if (event) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+  const menu = document.getElementById(menuId);
+  const btn = document.getElementById(btnId);
+  if (!menu) return;
+
+  const wasHidden = menu.classList.contains('hidden');
+  window.closeAllThemeDropdowns();
+
+  if (wasHidden) {
+    window.renderAllThemeSwitchers();
+    menu.classList.remove('hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+  }
+};
+
+window.toggleWorkspaceThemeAccordion = function(listId, btnId, event) {
+  if (event) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+  const list = document.getElementById(listId);
+  const btn = document.getElementById(btnId);
+  if (!list) return;
+
+  const isHidden = list.classList.contains('hidden');
+  if (isHidden) {
+    window.renderAllThemeSwitchers();
+    list.classList.remove('hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+  } else {
+    list.classList.add('hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+};
+
+window.toggleTheme = function() {
+  const idx = window.PORTAL_THEMES.findIndex(t => t.id === window.currentPortalTheme);
+  const nextTheme = window.PORTAL_THEMES[(idx + 1) % window.PORTAL_THEMES.length];
+  window.applyPortalTheme(nextTheme.id, true);
 };
 
 // Populate subjects in Staff "Publish Assignment" form
@@ -1225,6 +1445,7 @@ window.populateTimetableModalSubjects = function() {
 
 // 8. Auto Session Restoration on Page Load
 document.addEventListener('DOMContentLoaded', async () => {
+  window.loadPersonalPortalTheme();
   const loginScreen = document.getElementById('loginScreen');
   const urlParams = new URLSearchParams(window.location.search);
   const demoNotice = document.getElementById('frontendDemoNotice');
@@ -1504,7 +1725,7 @@ window.selectAdminWorkspaceDropdownItem = async function(pageId) {
   }
 };
 
-// Global click outside listener to auto-close workspace dropdowns
+// Global click outside listener to auto-close workspace & theme dropdowns
 document.addEventListener('click', (event) => {
   const studentContainer = document.getElementById('workspaceDropdownContainer');
   if (studentContainer && !studentContainer.contains(event.target)) {
@@ -1520,14 +1741,19 @@ document.addEventListener('click', (event) => {
   if (adminContainer && !adminContainer.contains(event.target)) {
     closeAdminWorkspaceDropdown();
   }
+
+  if (!event.target.closest('.theme-switcher-wrap')) {
+    window.closeAllThemeDropdowns();
+  }
 });
 
-// Close workspace dropdowns on Escape key
+// Close workspace & theme dropdowns on Escape key
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     closeWorkspaceDropdown();
     closeStaffWorkspaceDropdown();
     closeAdminWorkspaceDropdown();
+    window.closeAllThemeDropdowns();
   }
 });
 

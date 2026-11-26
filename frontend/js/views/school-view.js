@@ -15,6 +15,9 @@ const SchoolView = {
      1. ADMIN INITIALIZATION
      ------------------------------------------------------------------------ */
   async initializeAdmin() {
+    if (typeof window.loadPersonalPortalTheme === 'function') {
+      window.loadPersonalPortalTheme();
+    }
     const mainHeader = this.element('mainHeader');
     if (mainHeader) {
       mainHeader.style.display = 'flex';
@@ -74,6 +77,9 @@ const SchoolView = {
      2. STAFF INITIALIZATION
      ------------------------------------------------------------------------ */
   async initializeStaff() {
+    if (typeof window.loadPersonalPortalTheme === 'function') {
+      window.loadPersonalPortalTheme();
+    }
     const mainHeader = this.element('mainHeader');
     if (mainHeader) {
       mainHeader.style.display = 'flex';
@@ -246,6 +252,9 @@ const SchoolView = {
      3. STUDENT INITIALIZATION
      ------------------------------------------------------------------------ */
   async initializeStudent() {
+    if (typeof window.loadPersonalPortalTheme === 'function') {
+      window.loadPersonalPortalTheme();
+    }
     const mainHeader = this.element('mainHeader');
     if (mainHeader) {
       mainHeader.style.display = 'flex';

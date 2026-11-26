@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet">
 <script>
   if (new URLSearchParams(window.location.search).get('demo') !== '1') {
     document.write('<script src="https://js.paystack.co/v1/inline.js"><\/script>');
@@ -72,12 +75,13 @@
   .auth-helper { margin-top:.9rem; color:var(--muted); font-size:.75rem; line-height:1.55; text-align:center; }
   body.welcome-active { overflow:hidden; }
   .welcome-screen {
-    position:fixed; inset:0; z-index:1000; display:flex; flex-direction:column;
+    position:fixed; inset:0; z-index:1200; display:flex; flex-direction:column;
     align-items:center; justify-content:center; padding:1.5rem; overflow:auto;
-    text-align:center; color:#16324f;
+    text-align:center; color:#ffffff;
     background:
-      radial-gradient(ellipse at 12% 18%, rgba(129,158,168,.16), transparent 25rem),
-      linear-gradient(135deg,#fff 0%,#edf2f5 100%);
+      radial-gradient(ellipse at 14% 18%, rgba(56,189,248,.32), transparent 28rem),
+      radial-gradient(ellipse at 86% 20%, rgba(251,191,36,.24), transparent 26rem),
+      linear-gradient(130deg,#041524 0%,#0b4146 50%,#172b69 100%);
     transition:opacity .55s ease,visibility .55s ease;
   }
   .welcome-screen.is-dismissed { opacity:0; visibility:hidden; pointer-events:none; }
@@ -87,23 +91,28 @@
     min-height:clamp(90px,18vw,160px);
   }
   .welcome-letter {
-    display:inline-block; color:#1034a6; font-size:clamp(55px,12vw,130px);
-    font-weight:900; opacity:0; transform:translateY(-100px) rotate(-20deg);
+    display:inline-block; color:#ffffff;
+    background:linear-gradient(115deg,#ffffff 0%,#67f9d4 50%,#ffd166 100%);
+    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+    font-size:clamp(55px,12vw,130px);
+    font-weight:800; opacity:0; transform:translateY(-100px) rotate(-20deg);
     animation:welcome-letter-drop .8s ease forwards;
     animation-delay:calc(.3s + var(--i) * .3s);
   }
   .welcome-number {
-    position:absolute; top:0; left:72%; color:#d72638;
-    font-size:clamp(30px,5vw,60px); font-weight:900;
+    position:absolute; top:0; left:72%; color:#ffe066;
+    background:linear-gradient(115deg,#ffe066 0%,#ff8fab 50%,#7dd3fc 100%);
+    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+    font-size:clamp(30px,5vw,60px); font-weight:800;
     opacity:0; animation:welcome-number-drop .8s ease 1.9s forwards;
   }
   .welcome-slogan {
-    margin-top:15px; color:#586e7a; font-size:clamp(11px,2vw,20px);
-    font-weight:bold; letter-spacing:3px; opacity:0;
+    margin-top:15px; color:#f8fafc; font-size:clamp(12px,2vw,20px);
+    font-weight:800; letter-spacing:.22em; opacity:0;
     animation:welcome-slogan-show .8s ease 2.3s forwards;
   }
-  .welcome-brand { display:none; color:#1034a6; font-size:clamp(48px,10vw,112px); font-weight:900; }
-  .welcome-brand span { color:#d72638; font-size:.5em; vertical-align:top; }
+  .welcome-brand { display:none; color:#ffffff; font-size:clamp(48px,10vw,112px); font-weight:800; }
+  .welcome-brand span { color:#ffe066; font-size:.5em; vertical-align:top; }
   .welcome-animation.is-complete .welcome-letters,
   .welcome-animation.is-complete .welcome-slogan { display:none; }
   .welcome-animation.is-complete .welcome-brand {
@@ -114,15 +123,15 @@
     transition:opacity .8s ease,transform .8s ease,visibility .8s ease;
   }
   .welcome-message.show { opacity:1; visibility:visible; transform:translateY(0); }
-  .welcome-message h1 { margin-bottom:12px; color:#1034a6; font-size:clamp(22px,4vw,36px); }
-  .welcome-message p { margin-bottom:25px; color:#586e7a; }
+  .welcome-message h1 { margin-bottom:12px; color:#ffffff; font-size:clamp(24px,4vw,38px); font-weight:800; }
+  .welcome-message p { margin-bottom:25px; color:#f8fafc; font-weight:600; }
   .welcome-continue {
-    display:inline-block; padding:14px 30px; border:0; border-radius:30px;
-    background:#1034a6; color:#fff; font-weight:bold; text-decoration:none; cursor:pointer;
-    transition:background .3s,transform .3s;
+    display:inline-flex; align-items:center; justify-content:center; padding:15px 34px; border:2px solid rgba(255,255,255,.75); border-radius:999px;
+    background:linear-gradient(115deg,#34f5c5 0%,#60d5ff 50%,#ffd166 100%); color:#041923; font-weight:800; text-decoration:none; cursor:pointer;
+    transition:transform .25s,box-shadow .25s,filter .25s;
   }
-  .welcome-continue:hover { background:#d72638; color:#fff; transform:translateY(-3px); }
-  .welcome-continue:focus-visible { outline:3px solid #d72638; outline-offset:3px; }
+  .welcome-continue:hover { filter:brightness(1.06); color:#03131a; transform:translateY(-3px); }
+  .welcome-continue:focus-visible { outline:3px solid #ffffff; outline-offset:4px; }
   @keyframes welcome-letter-drop {
     0% { opacity:0; transform:translateY(-100px) rotate(-20deg); }
     70% { opacity:1; transform:translateY(10px) rotate(5deg); }
@@ -3774,7 +3783,7 @@
     gap: 0.3rem;
   }
 </style>
-<link rel="stylesheet" href="portal-design.css?v=12">
+<link rel="stylesheet" href="portal-design.css?v=15">
 </head>
 <body class="welcome-active">
 
@@ -3850,7 +3859,21 @@
       💬
       <span class="chat-header-badge hidden" id="headerChatBadge">0</span>
     </button>
-    <button class="icon-btn" onclick="toggleTheme()" title="Toggle theme">🌙</button>
+    <div class="theme-switcher-wrap" id="navbarThemeDropdownContainer">
+      <button type="button" class="theme-collapse-btn" id="navbarThemeBtn" onclick="toggleThemeDropdown('navbarThemeMenu', 'navbarThemeBtn', event)" aria-expanded="false" aria-haspopup="true" title="Change personal portal theme">
+        <span class="theme-swatch-dot" data-active-theme-swatch></span>
+        <span>🎨</span>
+        <span class="theme-collapse-label" data-active-theme-label>Emerald Ocean</span>
+        <span class="theme-collapse-arrow">▼</span>
+      </button>
+      <div class="theme-dropdown-panel hidden" id="navbarThemeMenu" role="menu" aria-label="Choose personal portal theme">
+        <div class="theme-dropdown-header">
+          <span>Personal Portal Themes</span>
+          <span>10 Styles</span>
+        </div>
+        <div class="theme-options-grid" data-theme-options-mount></div>
+      </div>
+    </div>
     <button class="logout-btn" onclick="handleLogout()">Logout</button>
   </div>
 </header>
@@ -4111,10 +4134,34 @@
               <span class="ws-text">School Fees & Billing</span>
             </button>
           </div>
+          <div class="ws-theme-accordion">
+            <button type="button" class="ws-theme-accordion-btn" id="studentWsThemeAccBtn" onclick="toggleWorkspaceThemeAccordion('studentWsThemeAccList', 'studentWsThemeAccBtn', event)" aria-expanded="false">
+              <span class="theme-swatch-dot" data-active-theme-swatch></span>
+              <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">🎨 Theme: <span data-active-theme-label>Emerald Ocean</span></span>
+              <span class="theme-collapse-arrow">▼</span>
+            </button>
+            <div class="ws-theme-accordion-list hidden" id="studentWsThemeAccList" data-theme-options-mount></div>
+          </div>
           <div class="ws-dropdown-note">
             <strong>Need help?</strong>
             <p>Contact your class teacher or the school office for support.</p>
           </div>
+        </div>
+      </div>
+
+      <div class="theme-switcher-wrap ws-bar-theme-wrap" id="studentBarThemeContainer">
+        <button type="button" class="theme-collapse-btn ws-bar-theme-btn" id="studentBarThemeBtn" onclick="toggleThemeDropdown('studentBarThemeMenu', 'studentBarThemeBtn', event)" aria-expanded="false" aria-haspopup="true" title="Change workspace theme">
+          <span class="theme-swatch-dot" data-active-theme-swatch></span>
+          <span>🎨</span>
+          <span class="theme-collapse-label" data-active-theme-label>Theme</span>
+          <span class="theme-collapse-arrow">▼</span>
+        </button>
+        <div class="theme-dropdown-panel hidden" id="studentBarThemeMenu" role="menu" aria-label="Student workspace themes">
+          <div class="theme-dropdown-header">
+            <span>Workspace Themes</span>
+            <span>10 Styles</span>
+          </div>
+          <div class="theme-options-grid" data-theme-options-mount></div>
         </div>
       </div>
 
@@ -5186,11 +5233,34 @@
               <span class="badge badge-blue" style="margin-left:auto; font-size:.65rem; padding:.15rem .45rem;" id="staffChatMenuBadge">Live</span>
             </button>
           </div>
+          <div class="ws-theme-accordion">
+            <button type="button" class="ws-theme-accordion-btn" id="staffWsThemeAccBtn" onclick="toggleWorkspaceThemeAccordion('staffWsThemeAccList', 'staffWsThemeAccBtn', event)" aria-expanded="false">
+              <span class="theme-swatch-dot" data-active-theme-swatch></span>
+              <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">🎨 Theme: <span data-active-theme-label>Emerald Ocean</span></span>
+              <span class="theme-collapse-arrow">▼</span>
+            </button>
+            <div class="ws-theme-accordion-list hidden" id="staffWsThemeAccList" data-theme-options-mount></div>
+          </div>
         </div>
       </div>
 
-      <div class="workspace-header-meta">
+      <div class="workspace-header-meta" style="display:flex; align-items:center; gap:.65rem; flex-wrap:wrap;">
         <span class="school-term" id="staffTermLabel">Teaching Workspace • Term Active</span>
+        <div class="theme-switcher-wrap" id="staffBarThemeContainer">
+          <button type="button" class="theme-collapse-btn ws-bar-theme-btn" id="staffBarThemeBtn" onclick="toggleThemeDropdown('staffBarThemeMenu', 'staffBarThemeBtn', event)" aria-expanded="false" aria-haspopup="true" title="Change workspace theme">
+            <span class="theme-swatch-dot" data-active-theme-swatch></span>
+            <span>🎨</span>
+            <span class="theme-collapse-label" data-active-theme-label>Emerald Ocean</span>
+            <span class="theme-collapse-arrow">▼</span>
+          </button>
+          <div class="theme-dropdown-panel hidden" id="staffBarThemeMenu" role="menu" aria-label="Staff workspace themes">
+            <div class="theme-dropdown-header">
+              <span>Workspace Themes</span>
+              <span>10 Styles</span>
+            </div>
+            <div class="theme-options-grid" data-theme-options-mount></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -6170,11 +6240,34 @@
               <span class="badge badge-gold" id="adminDropdownTermBadge" style="margin-left:auto; font-size:.65rem; padding:.15rem .45rem;">Term 1 · 2024/2025</span>
             </button>
           </div>
+          <div class="ws-theme-accordion">
+            <button type="button" class="ws-theme-accordion-btn" id="adminWsThemeAccBtn" onclick="toggleWorkspaceThemeAccordion('adminWsThemeAccList', 'adminWsThemeAccBtn', event)" aria-expanded="false">
+              <span class="theme-swatch-dot" data-active-theme-swatch></span>
+              <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">🎨 Theme: <span data-active-theme-label>Emerald Ocean</span></span>
+              <span class="theme-collapse-arrow">▼</span>
+            </button>
+            <div class="ws-theme-accordion-list hidden" id="adminWsThemeAccList" data-theme-options-mount></div>
+          </div>
         </div>
       </div>
 
-      <div class="workspace-header-meta">
+      <div class="workspace-header-meta" style="display:flex; align-items:center; gap:.65rem; flex-wrap:wrap;">
         <span class="school-term" id="adminTermLabel">School Administrator • Control Centre</span>
+        <div class="theme-switcher-wrap" id="adminBarThemeContainer">
+          <button type="button" class="theme-collapse-btn ws-bar-theme-btn" id="adminBarThemeBtn" onclick="toggleThemeDropdown('adminBarThemeMenu', 'adminBarThemeBtn', event)" aria-expanded="false" aria-haspopup="true" title="Change workspace theme">
+            <span class="theme-swatch-dot" data-active-theme-swatch></span>
+            <span>🎨</span>
+            <span class="theme-collapse-label" data-active-theme-label>Emerald Ocean</span>
+            <span class="theme-collapse-arrow">▼</span>
+          </button>
+          <div class="theme-dropdown-panel hidden" id="adminBarThemeMenu" role="menu" aria-label="Admin workspace themes">
+            <div class="theme-dropdown-header">
+              <span>Workspace Themes</span>
+              <span>10 Styles</span>
+            </div>
+            <div class="theme-options-grid" data-theme-options-mount></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -10023,9 +10116,9 @@
 
 <!-- JavaScript Modules -->
 <script src="js/libs/chart.umd.min.js"></script>
-<script src="js/models/school-model.js?v=39"></script>
-<script src="js/views/school-view.js?v=39"></script>
-<script src="js/controllers/school-controller.js?v=39"></script>
-<script src="js/app.js?v=39"></script>
+<script src="js/models/school-model.js?v=40"></script>
+<script src="js/views/school-view.js?v=40"></script>
+<script src="js/controllers/school-controller.js?v=40"></script>
+<script src="js/app.js?v=40"></script>
 </body>
 </html>
