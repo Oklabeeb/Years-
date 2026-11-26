@@ -880,6 +880,7 @@ const schoolController = {
   async loadStaffTimetable() {
     try {
       const schedules = await this.model.getTimetable({ staff_only: true });
+      this.model.staffSchedules = schedules;
       SchoolView.renderStaffTimetable(schedules);
     } catch (err) {
       console.error('Error loading staff timetable:', err);
@@ -889,6 +890,7 @@ const schoolController = {
   async loadAdminTimetable(filters = {}) {
     try {
       const schedules = await this.model.getTimetable(filters);
+      this.model.adminSchedules = schedules;
       SchoolView.renderAdminTimetable(schedules);
     } catch (err) {
       console.error('Error loading admin timetable:', err);
@@ -3944,6 +3946,10 @@ const schoolController = {
     this._liveSyncTimer = setInterval(() => {
       this.runLiveSyncTick();
     }, 5000);
+    // 30-second datetime clock check so 24-hour class reminders appear/expire on exact schedule
+    this._reminderClockTimer = setInterval(() => {
+      this.refreshClassReminderBanners();
+    }, 30000);
     // Initial sync tick after 2 seconds
     setTimeout(() => this.runLiveSyncTick(), 2000);
   },
@@ -3953,7 +3959,28 @@ const schoolController = {
       clearInterval(this._liveSyncTimer);
       this._liveSyncTimer = null;
     }
+    if (this._reminderClockTimer) {
+      clearInterval(this._reminderClockTimer);
+      this._reminderClockTimer = null;
+    }
     this.stopBackgroundUnreadPolling();
+  },
+
+  refreshClassReminderBanners() {
+    if (!schoolModel.user) return;
+    const role = (schoolModel.user.role || '').toLowerCase();
+    if (role === 'student') {
+      const subjects = this.model.studentEnrolledSubjects || schoolModel.user.subjects || [];
+      const schedules = this.model.studentSchedules || [];
+      const assignments = this.model.studentAssignments || [];
+      const submissions = this.model.studentSubmissions || [];
+      SchoolView.renderStudentTopClassReminder(subjects, schedules);
+      SchoolView.renderStudentNotifications(assignments, schedules, subjects, submissions);
+    } else if (role === 'staff' && Array.isArray(this.model.staffSchedules)) {
+      SchoolView.renderStaffTopClassReminder(this.model.staffSchedules);
+    } else if (role === 'admin' && Array.isArray(this.model.adminSchedules)) {
+      SchoolView.renderAdminTopClassReminder(this.model.adminSchedules);
+    }
   },
 
   async runLiveSyncTick() {

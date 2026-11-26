@@ -694,6 +694,254 @@ const SchoolView = {
     return enrolledList.some(item => this.getSubjectCanonical(item) === target);
   },
 
+  parseScheduleTimeParts(timeStr, fallbackHour = 9, fallbackMin = 0) {
+    if (!timeStr || typeof timeStr !== 'string' || !timeStr.trim()) {
+      return [fallbackHour, fallbackMin];
+    }
+    const m = timeStr.trim().match(/^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*([AaPp][Mm])?$/);
+    if (!m) return [fallbackHour, fallbackMin];
+    let hour = parseInt(m[1], 10);
+    const min = m[2] !== undefined ? parseInt(m[2], 10) : 0;
+    const ampm = m[3] ? m[3].toUpperCase() : '';
+    if (ampm === 'PM' && hour < 12) hour += 12;
+    else if (ampm === 'AM' && hour === 12) hour = 0;
+    return [Math.max(0, Math.min(23, hour)), Math.max(0, Math.min(59, min))];
+  },
+
+  /**
+   * Computes exact Date/Time window for a scheduled class.
+   * Reminder is ONLY active starting 24 hours prior to scheduled start_time,
+   * stays active while the class is live, and clears immediately once end_time
+   * passes until 24 hours before the next scheduled occurrence.
+   */
+  getClassReminderWindow(schedule, referenceNow = null) {
+    if (!schedule) {
+      return {
+        isActive: false,
+        isLiveNow: false,
+        msUntilStart: Infinity,
+        startDt: null,
+        endDt: null,
+        dateStr: '',
+        formattedDate: '',
+        countdownLabel: ''
+      };
+    }
+
+    const now = referenceNow instanceof Date ? referenceNow : new Date();
+    const dowMap = {
+      sunday: 0,
+      monday: 1,
+      tuesday: 2,
+      wednesday: 3,
+      thursday: 4,
+      friday: 5,
+      saturday: 6
+    };
+    const dayRaw = String(schedule.day_of_week || 'Monday').trim().toLowerCase();
+    const targetDow = Object.prototype.hasOwnProperty.call(dowMap, dayRaw) ? dowMap[dayRaw] : 1;
+
+    const [startH, startM] = this.parseScheduleTimeParts(schedule.start_time || '09:00 AM', 9, 0);
+    const [endH, endM] = this.parseScheduleTimeParts(schedule.end_time || '', (startH + 1) % 24, startM);
+
+    let startDt = null;
+    let endDt = null;
+
+    if (schedule.notification_date && /^\d{4}-\d{2}-\d{2}$/.test(String(schedule.notification_date).trim())) {
+      const [ny, nm, nd] = String(schedule.notification_date).trim().split('-').map(Number);
+      const candBase = new Date(ny, nm - 1, nd, 0, 0, 0, 0);
+      if (!isNaN(candBase.getTime()) && candBase.getDay() === targetDow) {
+        const candStart = new Date(ny, nm - 1, nd, startH, startM, 0, 0);
+        let candEnd = new Date(ny, nm - 1, nd, endH, endM, 0, 0);
+        if (candEnd <= candStart) {
+          candEnd = new Date(candStart.getTime() + 60 * 60 * 1000);
+        }
+        if (candEnd > now) {
+          startDt = candStart;
+          endDt = candEnd;
+        }
+      }
+    }
+
+    if (!startDt || !endDt) {
+      for (let offset = 0; offset <= 7; offset++) {
+        const candDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, 0, 0, 0, 0);
+        if (candDate.getDay() !== targetDow) continue;
+        const candStart = new Date(candDate.getFullYear(), candDate.getMonth(), candDate.getDate(), startH, startM, 0, 0);
+        let candEnd = new Date(candDate.getFullYear(), candDate.getMonth(), candDate.getDate(), endH, endM, 0, 0);
+        if (candEnd <= candStart) {
+          candEnd = new Date(candStart.getTime() + 60 * 60 * 1000);
+        }
+        if (candEnd > now) {
+          startDt = candStart;
+          endDt = candEnd;
+          break;
+        }
+      }
+    }
+
+    const msUntilStart = startDt.getTime() - now.getTime();
+    const isLiveNow = now >= startDt && now <= endDt;
+    const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+    const isActive = (now <= endDt) && (msUntilStart <= TWENTY_FOUR_HOURS_MS);
+
+    let countdownLabel = '';
+    if (isLiveNow) {
+      countdownLabel = 'LIVE NOW';
+    } else if (msUntilStart > 0) {
+      const totalMins = Math.ceil(msUntilStart / 60000);
+      const hrs = Math.floor(totalMins / 60);
+      const mins = totalMins % 60;
+      countdownLabel = hrs > 0 ? `Starts in ${hrs}h ${mins}m` : `Starts in ${mins}m`;
+    }
+
+    const yyyy = startDt.getFullYear();
+    const mm = String(startDt.getMonth() + 1).padStart(2, '0');
+    const dd = String(startDt.getDate()).padStart(2, '0');
+    const dateStr = `${yyyy}-${mm}-${dd}`;
+    const formattedDate = startDt.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+
+    return {
+      isActive,
+      isLiveNow,
+      msUntilStart,
+      startDt,
+      endDt,
+      dateStr,
+      formattedDate,
+      countdownLabel
+    };
+  },
+
+  renderStudentTopClassReminder(enrolledSubjects = [], schedules = []) {
+    const liveClassBanner = this.element('studentLiveClassBanner');
+    const liveClassAlert = this.element('studentLiveClassAlert');
+    const enrolledSchedules = Array.isArray(schedules)
+      ? (Array.isArray(enrolledSubjects) && enrolledSubjects.length > 0
+          ? schedules.filter(s => this.isSubjectEnrolled(s.subject, enrolledSubjects))
+          : schedules)
+      : [];
+
+    const activeReminders = this.getActiveReminderSchedules(enrolledSchedules);
+    if (activeReminders.length > 0) {
+      const meetHtml = activeReminders.map(({ schedule: cls, window: win }) => {
+        const hasMeet = !!cls.meet_link;
+        const statusTag = win.isLiveNow
+          ? '<span class="badge badge-red" style="font-weight:800; font-size:.72rem;">● LIVE CLASS IN PROGRESS</span>'
+          : `<span class="badge badge-green" style="background:#00796b; color:#fff; font-weight:800; font-size:.72rem;">🔔 CLASS REMINDER · ${this.escapeHtml(win.countdownLabel.toUpperCase())}</span>`;
+        return `
+          <div class="live-class-banner" style="margin-bottom:.65rem;">
+            <div>
+              <div style="display:flex; align-items:center; gap:.5rem; margin-bottom:.35rem; flex-wrap:wrap;">
+                <span class="live-dot"></span>
+                ${statusTag}
+                <span class="badge badge-gold">${this.escapeHtml(win.formattedDate || cls.day_of_week)} · ${this.escapeHtml(cls.start_time)} - ${this.escapeHtml(cls.end_time)}</span>
+              </div>
+              <h3 style="margin:0 0 .3rem; font-size:1.18rem; color:var(--text); letter-spacing:-.02em;">
+                ${this.escapeHtml(cls.subject)}
+              </h3>
+              <p style="margin:0; font-size:.85rem; color:var(--muted); line-height:1.5;">
+                ${cls.notification_message ? `<strong>Teacher Notice:</strong> "${this.escapeHtml(cls.notification_message)}"` : `Scheduled session with ${this.escapeHtml(cls.teacher_name || 'Staff')} · ${this.escapeHtml(cls.room || 'Classroom')}`}
+              </p>
+            </div>
+            ${hasMeet ? `
+              <a href="${cls.meet_link}" target="_blank" rel="noopener noreferrer" class="google-meet-btn">
+                <span>📹</span> ${win.isLiveNow ? 'Join Live Class Now' : 'Open Google Meet Room'}
+              </a>
+            ` : `
+              <button type="button" class="btn-sm btn-primary" onclick="openWorkspace('timetable')" style="white-space:nowrap;">
+                📅 View Timetable
+              </button>
+            `}
+          </div>
+        `;
+      }).join('');
+      if (liveClassBanner) liveClassBanner.innerHTML = meetHtml;
+      if (liveClassAlert) liveClassAlert.innerHTML = meetHtml;
+    } else {
+      if (liveClassBanner) liveClassBanner.innerHTML = '';
+      if (liveClassAlert) liveClassAlert.innerHTML = '';
+    }
+  },
+
+  renderStaffTopClassReminder(schedules = []) {
+    const staffAlertEl = this.element('staffLiveClassAlert');
+    if (!staffAlertEl) return;
+    const activeStaffReminders = this.getActiveReminderSchedules(schedules);
+    if (activeStaffReminders.length > 0) {
+      staffAlertEl.innerHTML = activeStaffReminders.map(({ schedule: cls, window: win }) => `
+        <div class="google-meet-card live-pulse" style="margin-bottom:0.75rem;">
+          <div>
+            <div class="live-tag"><span>●</span> ${win.isLiveNow ? 'LIVE CLASS IN PROGRESS NOW' : `UPCOMING CLASS REMINDER · ${this.escapeHtml(win.countdownLabel.toUpperCase())}`}</div>
+            <h3 style="margin:0.25rem 0 0.2rem; font-size:1.05rem;">
+              ${this.escapeHtml(cls.subject)} (${this.escapeHtml(win.formattedDate || cls.day_of_week)} · ${this.escapeHtml(cls.start_time)} - ${this.escapeHtml(cls.end_time)})
+            </h3>
+            <p style="margin:0; font-size:.85rem; color:var(--muted); line-height:1.5;">
+              Class venue: ${this.escapeHtml(cls.room || 'Online Video Class')} • ${cls.notification_sent_at ? 'Students alerted' : '24-hr reminder window active'}
+            </p>
+          </div>
+          ${cls.meet_link ? `
+            <a href="${cls.meet_link}" target="_blank" rel="noopener noreferrer" class="google-meet-btn">
+              <span>📹</span> ${win.isLiveNow ? 'Start Live Class (Google Meet)' : 'Open Google Meet Room'}
+            </a>
+          ` : `
+            <button type="button" class="google-meet-btn" onclick="schoolController.openStaffClassNotificationModal(${cls.id})">
+              <span>📢</span> Add Meet Link & Notify
+            </button>
+          `}
+        </div>
+      `).join('');
+    } else {
+      staffAlertEl.innerHTML = '';
+    }
+  },
+
+  renderAdminTopClassReminder(schedules = []) {
+    const adminAlertEl = this.element('adminLiveClassAlert');
+    if (!adminAlertEl) return;
+    const activeAdminReminders = this.getActiveReminderSchedules(schedules);
+    if (activeAdminReminders.length > 0) {
+      const topItem = activeAdminReminders[0];
+      const cls = topItem.schedule;
+      const win = topItem.window;
+      const extraCount = activeAdminReminders.length - 1;
+      adminAlertEl.innerHTML = `
+        <div class="google-meet-card live-pulse" style="margin-bottom:0.75rem;">
+          <div>
+            <div class="live-tag"><span>●</span> ${win.isLiveNow ? 'LIVE SCHOOL CLASS IN SESSION' : `24-HR CLASS REMINDER · ${this.escapeHtml(win.countdownLabel.toUpperCase())}`}${extraCount > 0 ? ` (+${extraCount} MORE WITHIN 24H)` : ''}</div>
+            <h3 style="margin:0.25rem 0 0.2rem; font-size:1.05rem;">
+              ${this.escapeHtml(cls.subject)} — ${this.escapeHtml(cls.department || 'All')} (${this.escapeHtml(win.formattedDate || cls.day_of_week)} · ${this.escapeHtml(cls.start_time)} - ${this.escapeHtml(cls.end_time)})
+            </h3>
+            <p style="margin:0; font-size:.85rem; color:var(--muted); line-height:1.5;">
+              Teacher: ${this.escapeHtml(cls.teacher_name || 'Assigned Staff')} • Venue: ${this.escapeHtml(cls.room || 'Online Class')}
+            </p>
+          </div>
+          <div style="display:flex; gap:.5rem; align-items:center; flex-wrap:wrap;">
+            ${cls.meet_link ? `
+              <a href="${cls.meet_link}" target="_blank" rel="noopener noreferrer" class="google-meet-btn">
+                <span>📹</span> Join Class Meet
+              </a>
+            ` : ''}
+            <button type="button" class="btn-sm btn-primary" onclick="selectAdminWorkspaceDropdownItem('timetable')" style="white-space:nowrap;">
+              📅 Timetable
+            </button>
+          </div>
+        </div>
+      `;
+    } else {
+      adminAlertEl.innerHTML = '';
+    }
+  },
+
+  getActiveReminderSchedules(schedules = [], referenceNow = null) {
+    if (!Array.isArray(schedules) || schedules.length === 0) return [];
+    const now = referenceNow instanceof Date ? referenceNow : new Date();
+    return schedules
+      .map(s => ({ schedule: s, window: this.getClassReminderWindow(s, now) }))
+      .filter(item => item.window.isActive)
+      .sort((a, b) => a.window.startDt.getTime() - b.window.startDt.getTime());
+  },
+
   renderStudentNotifications(assignments = [], schedules = [], enrolledSubjects = [], submissions = []) {
     const container = this.element('classScheduleNotifications');
     if (!container) return;
@@ -705,8 +953,9 @@ const SchoolView = {
       filteredSchedules = schedules.filter(s => this.isSubjectEnrolled(s.subject, enrolledSubjects));
     }
 
-    // Find class notifications sent by staff (e.g. 1-day reminders or classes with Google Meet links)
-    const classNotifs = filteredSchedules.filter(s => !!(s.notification_message || s.meet_link));
+    // Only surface class reminders that are currently within the 24-hour window (or live right now)
+    const activeClassReminders = this.getActiveReminderSchedules(filteredSchedules);
+    const classNotifs = activeClassReminders.map(item => ({ ...item.schedule, _reminderWindow: item.window }));
 
     // Map student submissions
     const subMap = {};
@@ -757,19 +1006,24 @@ const SchoolView = {
     if (classNotifs.length > 0) {
       html += classNotifs.map(s => {
         const hasMeet = !!s.meet_link;
-        const msg = s.notification_message || `Class scheduled for ${s.day_of_week} at ${s.start_time}`;
+        const win = s._reminderWindow || this.getClassReminderWindow(s);
+        const msg = s.notification_message || `Upcoming ${s.subject} class scheduled for ${win.formattedDate || s.day_of_week} at ${s.start_time}.`;
         const teacher = s.teacher_name ? `Teacher: ${this.escapeHtml(s.teacher_name)}` : 'Assigned Staff';
-        const dateNote = s.notification_date ? new Date(s.notification_date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : (s.day_of_week || 'Upcoming');
+        const dateNote = win.formattedDate || s.day_of_week || 'Upcoming';
+        const statusBadge = win.isLiveNow
+          ? '<span class="badge badge-red" style="font-weight:800;">● LIVE NOW</span>'
+          : `<span class="badge badge-blue" style="font-weight:800;">⏰ ${this.escapeHtml(win.countdownLabel || 'Within 24h')}</span>`;
 
         return `
           <div class="class-notification" style="padding:1.1rem 1rem; border:1.5px solid rgba(0,121,107,.3); border-radius:14px; margin-bottom:.85rem; background:rgba(0,121,107,.04);">
             <div class="class-notification-heading" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.4rem; margin-bottom:.45rem;">
               <div style="display:flex; align-items:center; gap:.45rem; flex-wrap:wrap;">
-                <span class="badge badge-green" style="font-weight:800; background:#00796b; color:#fff;">📹 Live Class Notification</span>
+                <span class="badge badge-green" style="font-weight:800; background:#00796b; color:#fff;">📹 24-Hr Class Reminder</span>
+                ${statusBadge}
                 <span class="badge badge-gold">${this.escapeHtml(s.subject)}</span>
                 <span style="font-size:.76rem; color:var(--muted);">${teacher}</span>
               </div>
-              <span style="font-size:.78rem; color:var(--primary); font-weight:750;">Class Time: <strong>${s.start_time} - ${s.end_time}</strong> (${dateNote})</span>
+              <span style="font-size:.78rem; color:var(--primary); font-weight:750;">Class Time: <strong>${this.escapeHtml(s.start_time)} - ${this.escapeHtml(s.end_time)}</strong> (${this.escapeHtml(dateNote)})</span>
             </div>
             <strong style="font-size:.96rem; color:var(--text); display:block; margin-bottom:.35rem;">
               🔔 ${this.escapeHtml(s.subject)} Class Announcement
@@ -1140,35 +1394,8 @@ const SchoolView = {
       }
     });
 
-    // 1. Render Top Live Class Alert Banner (For upcoming/active Google Meet classes with links)
-    const upcomingMeetClass = enrolledSchedules.find(s => !!s.meet_link && (s.notification_message || s.day_of_week));
-    if (upcomingMeetClass) {
-      const meetHtml = `
-        <div class="live-class-banner">
-          <div>
-            <div style="display:flex; align-items:center; gap:.5rem; margin-bottom:.35rem; flex-wrap:wrap;">
-              <span class="live-dot"></span>
-              <span class="badge badge-green" style="background:#00796b; color:#fff; font-weight:800; font-size:.72rem;">ONLINE CLASS (GOOGLE MEET)</span>
-              <span class="badge badge-gold">${this.escapeHtml(upcomingMeetClass.day_of_week)} · ${this.escapeHtml(upcomingMeetClass.start_time)} - ${this.escapeHtml(upcomingMeetClass.end_time)}</span>
-            </div>
-            <h3 style="margin:0 0 .3rem; font-size:1.18rem; color:var(--text); letter-spacing:-.02em;">
-              ${this.escapeHtml(upcomingMeetClass.subject)}
-            </h3>
-            <p style="margin:0; font-size:.85rem; color:var(--muted); line-height:1.5;">
-              ${upcomingMeetClass.notification_message ? `<strong>Teacher Notice:</strong> "${this.escapeHtml(upcomingMeetClass.notification_message)}"` : `Classroom session with ${this.escapeHtml(upcomingMeetClass.teacher_name || 'Staff')}`}
-            </p>
-          </div>
-          <a href="${upcomingMeetClass.meet_link}" target="_blank" rel="noopener noreferrer" class="google-meet-btn">
-            <span>📹</span> Join Live Class (Google Meet)
-          </a>
-        </div>
-      `;
-      if (liveClassBanner) liveClassBanner.innerHTML = meetHtml;
-      if (liveClassAlert) liveClassAlert.innerHTML = meetHtml;
-    } else {
-      if (liveClassBanner) liveClassBanner.innerHTML = '';
-      if (liveClassAlert) liveClassAlert.innerHTML = '';
-    }
+    // 1. Render Top Live Class Reminder Banner ONLY when within 24 hours of class start (until class end)
+    this.renderStudentTopClassReminder(enrolledSubjects, enrolledSchedules);
 
     const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const currentDayName = dayNames[new Date().getDay()];
@@ -1203,7 +1430,7 @@ const SchoolView = {
                   <span style="font-size:.76rem; color:var(--muted);">${teacher}</span>
                 </div>
                 <div style="font-size:.8rem; margin-top:.2rem;">${venue}</div>
-                ${slot.notification_message ? `
+                ${(slot.notification_message && this.getClassReminderWindow(slot).isActive) ? `
                   <div style="margin-top:.4rem; padding:.4rem .65rem; border-radius:8px; background:rgba(244,162,97,.12); border:1px solid rgba(244,162,97,.3); font-size:.78rem; color:var(--text);">
                     <strong>🔔 1-Day Reminder:</strong> ${this.escapeHtml(slot.notification_message)}
                   </div>
@@ -1322,33 +1549,7 @@ const SchoolView = {
     const badge = this.element('staffTimetableCountBadge');
     if (badge) badge.textContent = `${schedules.length} Scheduled Class${schedules.length === 1 ? '' : 'es'}`;
 
-    const staffAlertEl = this.element('staffLiveClassAlert');
-    if (staffAlertEl) {
-      const todayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const todayDay = todayNames[new Date().getDay()];
-      const todayClasses = Array.isArray(schedules) ? schedules.filter(s => s.day_of_week === todayDay && s.meet_link) : [];
-      if (todayClasses.length > 0) {
-        const cls = todayClasses[0];
-        staffAlertEl.innerHTML = `
-          <div class="google-meet-card live-pulse" style="margin-bottom:0.75rem;">
-            <div>
-              <div class="live-tag"><span>●</span> LIVE GOOGLE MEET CLASS TODAY</div>
-              <h3 style="margin:0.25rem 0 0.2rem; font-size:1.05rem;">
-                ${this.escapeHtml(cls.subject)} (${this.escapeHtml(cls.start_time)} - ${this.escapeHtml(cls.end_time)})
-              </h3>
-              <p style="margin:0; font-size:.85rem; color:var(--muted); line-height:1.5;">
-                Class venue: ${this.escapeHtml(cls.room || 'Online Video Class')} • ${cls.notification_sent_at ? 'Students alerted' : 'Reminder active'}
-              </p>
-            </div>
-            <a href="${cls.meet_link}" target="_blank" rel="noopener noreferrer" class="google-meet-btn">
-              <span>📹</span> Start Video Class (Google Meet)
-            </a>
-          </div>
-        `;
-      } else {
-        staffAlertEl.innerHTML = '';
-      }
-    }
+    this.renderStaffTopClassReminder(schedules);
 
     if (!tbody) return;
 
@@ -1404,6 +1605,9 @@ const SchoolView = {
     const tbody = this.element('adminTimetableRows');
     const badge = this.element('adminTimetableBadge');
     if (badge) badge.textContent = `${schedules.length} Class${schedules.length === 1 ? '' : 'es'}`;
+
+    this.renderAdminTopClassReminder(schedules);
+
     if (!tbody) return;
 
     if (!Array.isArray(schedules) || schedules.length === 0) {
@@ -1532,12 +1736,17 @@ const SchoolView = {
       meetInput.value = schedule.meet_link || 'https://meet.google.com/new';
     }
 
-    // Set target class date default to tomorrow (1 day to class)
+    // Set target class date default to the exact upcoming scheduled date of this class
     const dateInput = this.element('notifyClassDate');
+    const reminderWin = this.getClassReminderWindow(schedule);
     if (dateInput) {
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      dateInput.value = tomorrow.toISOString().split('T')[0];
+      if (reminderWin && reminderWin.dateStr) {
+        dateInput.value = reminderWin.dateStr;
+      } else {
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        dateInput.value = tomorrow.toISOString().split('T')[0];
+      }
     }
 
     const msgInput = this.element('notifyMessage');

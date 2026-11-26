@@ -7,6 +7,7 @@ header('Content-Type: application/json');
 session_start();
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/../includes/schedule_datetime.php';
 
 $action = $_GET['action'] ?? '';
 
@@ -174,7 +175,7 @@ if ($action === 'list_schedules') {
         $sql .= " ORDER BY FIELD(day_of_week, 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'), start_time ASC";
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
-        $all = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $all = enrichSchedulesWithDateTime($stmt->fetchAll(PDO::FETCH_ASSOC));
 
         // Filter based on role
         if ($role === 'student') {
@@ -256,6 +257,7 @@ if ($action === 'get_schedule') {
             exit;
         }
 
+        $schedule = computeScheduleDateTimeWindow($schedule);
         echo json_encode(['success' => true, 'data' => $schedule]);
     } catch (PDOException $e) {
         http_response_code(500);
@@ -481,7 +483,7 @@ if ($action === 'send_notification') {
     $id          = (int)($input['id'] ?? 0);
     $meetLink    = trim($input['meet_link'] ?? '');
     $message     = trim($input['message'] ?? '');
-    $remindDate  = trim($input['notification_date'] ?? date('Y-m-d', strtotime('+1 day')));
+    $remindDate  = trim($input['notification_date'] ?? '');
 
     if ($id <= 0) {
         http_response_code(400);
@@ -520,9 +522,15 @@ if ($action === 'send_notification') {
             }
         }
 
+        // Default target date to the upcoming scheduled occurrence of this class
+        if (empty($remindDate)) {
+            $computedWindow = computeScheduleDateTimeWindow($schedule);
+            $remindDate = $computedWindow['next_class_date'] ?? date('Y-m-d', strtotime('+1 day'));
+        }
+
         // Default reminder message if empty
         if (empty($message)) {
-            $message = "Class Reminder: Tomorrow's {$schedule['subject']} class starts at {$schedule['start_time']}. Please join on time on Google Meet.";
+            $message = "Class Reminder: Upcoming {$schedule['subject']} class ({$schedule['day_of_week']}) starts at {$schedule['start_time']}. Please join on time on Google Meet.";
         }
 
         // Update schedule with meet link, notification message, and timestamp

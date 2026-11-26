@@ -9,6 +9,7 @@ session_start();
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/../includes/aloc_engine.php';
 require_once __DIR__ . '/../includes/paystack_engine.php';
+require_once __DIR__ . '/../includes/schedule_datetime.php';
 
 $action = $_GET['action'] ?? '';
 
@@ -287,6 +288,7 @@ if ($action === 'student_overview') {
         $schedules = array_values(array_filter($rawSchedules, function($s) use ($subjects) {
             return isEnrolledSubject($s['subject'], $subjects);
         }));
+        $schedules = enrichSchedulesWithDateTime($schedules);
 
         // Current academic session & term
         $sessRow = $pdo->query("SELECT current_term, academic_session FROM school_academic_session WHERE id = 1")->fetch(PDO::FETCH_ASSOC);
