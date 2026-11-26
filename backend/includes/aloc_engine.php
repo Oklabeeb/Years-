@@ -355,28 +355,38 @@ class AlocEngine {
         $questions = [];
 
         // Check if ALOC API is enabled in providers
-        $providers = $settings['providers_config'];
-        $alocEnabled = !empty($providers['aloc']['enabled']);
-        $alocKey = $settings['api_key'] ?? ($providers['aloc']['api_key'] ?? '');
+        $providers = $settings['providers_config'] ?? [];
+        $alocConfig = $providers['aloc'] ?? [];
+        $alocEnabled = !empty($alocConfig['enabled']);
+        $alocKey = $settings['api_key'] ?? ($alocConfig['api_key'] ?? '');
+        $alocEndpoint = $alocConfig['endpoint'] ?? 'https://questions.aloc.com.ng/api/v2/m';
 
-        // Try live ALOC API for standard core subjects if online
+        // Try live ALOC API for standard core subjects if online and key configured
         if ($alocEnabled && !empty($alocKey) && function_exists('curl_init') && self::isStandardAlocSubject($normSub)) {
-            $liveQuestions = self::tryAlocLiveApi($alocKey, strtolower($normSub), strtolower($normExam), $yearStr, $limit);
+            $liveQuestions = self::tryAlocLiveApi($alocKey, strtolower($normSub), strtolower($normExam), $yearStr, $limit, $alocEndpoint);
             if (is_array($liveQuestions) && count($liveQuestions) >= $limit) {
-                $questions = array_slice($liveQuestions, 0, $limit);
+                // Deduplicate live questions
+                $seenTexts = [];
+                foreach ($liveQuestions as $lq) {
+                    $txt = trim($lq['question'] ?? '');
+                    if (!empty($txt) && !isset($seenTexts[$txt])) {
+                        $seenTexts[$txt] = true;
+                        $questions[] = $lq;
+                    }
+                }
             }
         }
 
-        // If questions not filled to limit, pull from the Comprehensive National Curriculum Question Vault
+        // If questions not filled to limit, pull from Authentic Question Vault with database persistence
         if (count($questions) < $limit) {
-            $vaultQuestions = self::getVaultQuestions($normSub, $normExam, $yearStr, $limit);
+            require_once __DIR__ . '/authentic_cbt_library.php';
+            $vaultQuestions = AuthenticCbtLibrary::getDistinctExamQuestions($pdo, $normSub, $normExam, $yearStr, $limit);
             if (!empty($questions)) {
-                // Merge without duplicate IDs
-                $existingIds = array_column($questions, 'id');
+                $existingTexts = array_map(function($q) { return trim($q['question']); }, $questions);
                 foreach ($vaultQuestions as $vq) {
-                    if (!in_array($vq['id'], $existingIds)) {
+                    if (!in_array(trim($vq['question']), $existingTexts)) {
                         $questions[] = $vq;
-                        $existingIds[] = $vq['id'];
+                        $existingTexts[] = trim($vq['question']);
                         if (count($questions) >= $limit) break;
                     }
                 }
@@ -385,8 +395,17 @@ class AlocEngine {
             }
         }
 
-        // Ensure exact requested count (20 to 50)
-        $questions = array_slice($questions, 0, $limit);
+        // Ensure strictly non-repeating and exact requested count (20 to 50)
+        $uniqueQuestions = [];
+        $seen = [];
+        foreach ($questions as $q) {
+            $txt = trim($q['question'] ?? '');
+            if (!isset($seen[$txt])) {
+                $seen[$txt] = true;
+                $uniqueQuestions[] = $q;
+            }
+        }
+        $questions = array_slice($uniqueQuestions, 0, $limit);
 
         // Deduct credits
         $cost = count($questions);
@@ -422,9 +441,10 @@ class AlocEngine {
     /**
      * Live ALOC cURL call
      */
-    private static function tryAlocLiveApi($apiKey, $subject, $examType, $year, $limit) {
+    private static function tryAlocLiveApi($apiKey, $subject, $examType, $year, $limit, $endpoint = 'https://questions.aloc.com.ng/api/v2/m') {
         try {
-            $url = "https://questions.aloc.com.ng/api/v2/m?subject={$subject}&type={$examType}&year={$year}&limit={$limit}";
+            $base = rtrim($endpoint, '/');
+            $url = "{$base}?subject={$subject}&type={$examType}&year={$year}&limit={$limit}";
             $ch = curl_init();
             curl_setopt($ch, CURLOPT_URL, $url);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);

@@ -775,5 +775,26 @@ VALUES
 (1, 'School Tuition & Learning Access Fee', 'Standard academic tuition fee. Students paying monthly receive 10% discount (N18,000). Students paying weekly pay N5,000 per week.', 20000.00, 'All', 'active')
 ON DUPLICATE KEY UPDATE base_monthly_fee=VALUES(base_monthly_fee);
 
--- 38. Re-enable Foreign Key Checks
+-- 38. High-Fidelity Multi-Board CBT Examination Question Bank (WAEC, JAMB, NECO, GCE, A'LEVEL 1978-2026)
+CREATE TABLE IF NOT EXISTS cbt_exam_questions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    exam_board VARCHAR(20) NOT NULL,
+    subject VARCHAR(100) NOT NULL,
+    canonical_subject VARCHAR(50) NOT NULL,
+    exam_year VARCHAR(10) NOT NULL,
+    question_number INT NOT NULL,
+    question TEXT NOT NULL,
+    option_a TEXT NOT NULL,
+    option_b TEXT NOT NULL,
+    option_c TEXT NOT NULL,
+    option_d TEXT NOT NULL,
+    correct_answer VARCHAR(5) NOT NULL,
+    solution TEXT NOT NULL,
+    section_tag VARCHAR(100) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_board_sub_yr (exam_board, canonical_subject, exam_year),
+    UNIQUE KEY uk_board_sub_yr_q (exam_board, canonical_subject, exam_year, question_number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 39. Re-enable Foreign Key Checks
 SET FOREIGN_KEY_CHECKS = 1;

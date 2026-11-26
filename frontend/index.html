@@ -3,7 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<script src="https://js.paystack.co/v1/inline.js"></script>
+<script>
+  if (new URLSearchParams(window.location.search).get('demo') !== '1') {
+    document.write('<script src="https://js.paystack.co/v1/inline.js"><\/script>');
+  }
+</script>
 <title>Years · Secondary School Portal</title>
 <style>
   :root {
@@ -66,6 +70,83 @@
   .auth-back { margin:0 0 1rem; padding:0; border:0; background:none; color:var(--primary);
     font-weight:700; cursor:pointer; }
   .auth-helper { margin-top:.9rem; color:var(--muted); font-size:.75rem; line-height:1.55; text-align:center; }
+  body.welcome-active { overflow:hidden; }
+  .welcome-screen {
+    position:fixed; inset:0; z-index:1000; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; padding:1.5rem; overflow:auto;
+    text-align:center; color:#16324f;
+    background:
+      radial-gradient(ellipse at 12% 18%, rgba(129,158,168,.16), transparent 25rem),
+      linear-gradient(135deg,#fff 0%,#edf2f5 100%);
+    transition:opacity .55s ease,visibility .55s ease;
+  }
+  .welcome-screen.is-dismissed { opacity:0; visibility:hidden; pointer-events:none; }
+  .welcome-animation { width:100%; max-width:850px; }
+  .welcome-letters {
+    position:relative; display:flex; align-items:center; justify-content:center;
+    min-height:clamp(90px,18vw,160px);
+  }
+  .welcome-letter {
+    display:inline-block; color:#1034a6; font-size:clamp(55px,12vw,130px);
+    font-weight:900; opacity:0; transform:translateY(-100px) rotate(-20deg);
+    animation:welcome-letter-drop .8s ease forwards;
+    animation-delay:calc(.3s + var(--i) * .3s);
+  }
+  .welcome-number {
+    position:absolute; top:0; left:72%; color:#d72638;
+    font-size:clamp(30px,5vw,60px); font-weight:900;
+    opacity:0; animation:welcome-number-drop .8s ease 1.9s forwards;
+  }
+  .welcome-slogan {
+    margin-top:15px; color:#586e7a; font-size:clamp(11px,2vw,20px);
+    font-weight:bold; letter-spacing:3px; opacity:0;
+    animation:welcome-slogan-show .8s ease 2.3s forwards;
+  }
+  .welcome-brand { display:none; color:#1034a6; font-size:clamp(48px,10vw,112px); font-weight:900; }
+  .welcome-brand span { color:#d72638; font-size:.5em; vertical-align:top; }
+  .welcome-animation.is-complete .welcome-letters,
+  .welcome-animation.is-complete .welcome-slogan { display:none; }
+  .welcome-animation.is-complete .welcome-brand {
+    display:block; animation:welcome-logo-show .8s ease forwards;
+  }
+  .welcome-message {
+    margin-top:30px; opacity:0; visibility:hidden; transform:translateY(20px);
+    transition:opacity .8s ease,transform .8s ease,visibility .8s ease;
+  }
+  .welcome-message.show { opacity:1; visibility:visible; transform:translateY(0); }
+  .welcome-message h1 { margin-bottom:12px; color:#1034a6; font-size:clamp(22px,4vw,36px); }
+  .welcome-message p { margin-bottom:25px; color:#586e7a; }
+  .welcome-continue {
+    display:inline-block; padding:14px 30px; border:0; border-radius:30px;
+    background:#1034a6; color:#fff; font-weight:bold; text-decoration:none; cursor:pointer;
+    transition:background .3s,transform .3s;
+  }
+  .welcome-continue:hover { background:#d72638; color:#fff; transform:translateY(-3px); }
+  .welcome-continue:focus-visible { outline:3px solid #d72638; outline-offset:3px; }
+  @keyframes welcome-letter-drop {
+    0% { opacity:0; transform:translateY(-100px) rotate(-20deg); }
+    70% { opacity:1; transform:translateY(10px) rotate(5deg); }
+    100% { opacity:1; transform:translateY(0) rotate(0); }
+  }
+  @keyframes welcome-number-drop {
+    from { opacity:0; transform:translateY(-70px); }
+    to { opacity:1; transform:translateY(0); }
+  }
+  @keyframes welcome-slogan-show { to { opacity:1; } }
+  @keyframes welcome-logo-show {
+    from { opacity:0; transform:scale(.8); }
+    to { opacity:1; transform:scale(1); }
+  }
+  @media(max-width:600px) {
+    .welcome-number { left:73%; }
+    .welcome-slogan { letter-spacing:1px; }
+  }
+  @media(prefers-reduced-motion:reduce) {
+    .welcome-screen *, .welcome-screen *::before, .welcome-screen *::after {
+      animation-duration:.01ms !important; animation-delay:0ms !important;
+      transition-duration:.01ms !important;
+    }
+  }
   .subject-choice-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem; }
   .subject-choice { display:flex; align-items:center; gap:.5rem; padding:.6rem;
     border:1px solid var(--border); border-radius:.65rem; background:var(--bg);
@@ -3693,8 +3774,69 @@
     gap: 0.3rem;
   }
 </style>
+<link rel="stylesheet" href="portal-design.css?v=12">
 </head>
-<body>
+<body class="welcome-active">
+
+<div id="welcomeScreen" class="welcome-screen" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+  <div class="welcome-animation" id="welcomeAnimation">
+    <div class="welcome-letters" aria-hidden="true">
+      <span class="welcome-letter" style="--i:0">Y</span>
+      <span class="welcome-letter" style="--i:1">E</span>
+      <span class="welcome-letter" style="--i:2">A</span>
+      <span class="welcome-letter" style="--i:3">R</span>
+      <span class="welcome-letter" style="--i:4">S</span>
+      <span class="welcome-number">365</span>
+    </div>
+    <p class="welcome-slogan" aria-hidden="true">LEARN TODAY LEAD TOMORROW</p>
+    <div class="welcome-brand" aria-label="Years 365">YEARS <span>365</span></div>
+  </div>
+  <section class="welcome-message" id="welcomeMessage">
+    <h1 id="welcomeTitle">WELCOME TO YEARS 365</h1>
+    <p>Learn Today Lead Tomorrow.</p>
+    <button class="welcome-continue" type="button" onclick="continueToLogin()">Continue to Login →</button>
+  </section>
+</div>
+
+<script>
+  (function () {
+    const welcomeScreen = document.getElementById('welcomeScreen');
+    const welcomeAnimation = document.getElementById('welcomeAnimation');
+    const welcomeMessage = document.getElementById('welcomeMessage');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function revealWelcome() {
+      welcomeAnimation.classList.add('is-complete');
+      welcomeMessage.classList.add('show');
+    }
+
+    window.continueToLogin = function () {
+      welcomeScreen.classList.add('is-dismissed');
+      welcomeScreen.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('welcome-active');
+      window.setTimeout(function () {
+        document.getElementById('roleHeading').focus();
+      }, 550);
+    };
+
+    window.dismissWelcomeScreen = function () {
+      welcomeScreen.classList.add('is-dismissed');
+      welcomeScreen.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('welcome-active');
+    };
+
+    if (reducedMotion) {
+      revealWelcome();
+    } else {
+      window.setTimeout(function () {
+        welcomeAnimation.classList.add('is-complete');
+      }, 3500);
+      window.setTimeout(function () {
+        welcomeMessage.classList.add('show');
+      }, 4500);
+    }
+  })();
+</script>
 
 <!-- HEADER -->
 <header class="app-header" id="mainHeader" style="display:none;">
@@ -3720,7 +3862,7 @@
 <div id="loginScreen" class="login-screen">
   <div class="login-card">
     <div id="roleChooser">
-      <h2>Who are you to this school?</h2>
+      <h2 id="roleHeading" tabindex="-1">Who are you to this school?</h2>
       <p class="sub">Choose your portal to continue.</p>
       <div class="role-choice-list">
         <button class="role-choice" type="button" onclick="selectPortalRole('student')"><span class="role-choice-icon">🎓</span><span><strong>Student</strong><small>Access your classes and schoolwork</small></span></button>
@@ -4615,6 +4757,17 @@
 
     <!-- STUDENT SCHOOL SECTION (UNIFIED NATIONAL EXAMINATION & CBT SIMULATOR) -->
     <section class="workspace-page hidden" id="page-school">
+      <div class="workspace-page-top-nav">
+        <div class="workspace-crumb">
+          <button type="button" class="btn-sm btn-sm-outline" onclick="openWorkspace('dashboard')">← Back to Dashboard</button>
+          <span>/</span>
+          <strong>ALOC Station & CBT Examination Simulator</strong>
+        </div>
+        <div style="display:flex; gap:.5rem; align-items:center;">
+          <button type="button" class="btn-sm btn-sm-view" onclick="schoolController.loadAlocSchool('student')">🔄 Refresh CBT Vault</button>
+        </div>
+      </div>
+
       <div id="studentAlocDisabledAlert" class="card hidden" style="border-left: 4px solid var(--danger); background: rgba(239, 68, 68, 0.05); margin-bottom: 1.5rem;">
         <div style="display:flex; align-items:flex-start; gap:1rem;">
           <span style="font-size:2rem;">⚠️</span>
@@ -4734,6 +4887,91 @@
               <button type="submit" id="btnStartAlocCbt" class="btn-primary" style="padding:.85rem 2.2rem; font-size:1.02rem; font-weight:800; border-radius:10px;">🚀 Launch CBT Examination Paper</button>
             </div>
           </form>
+        </section>
+
+        <!-- OFFICIAL NATIONAL EXAMINATION PAPERS DIRECTORY -->
+        <section class="card" id="studentCbtPapersSection" style="margin-top:1.5rem;">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">OFFICIAL NATIONAL EXAMINATION PAPERS DIRECTORY</p>
+              <h2>Browse & Practice Available CBT Past Papers</h2>
+            </div>
+            <div style="display:flex; gap:.5rem; align-items:center; flex-wrap:wrap;">
+              <span class="badge badge-green">100% Authentic &amp; Distinct</span>
+              <span class="badge badge-gold">Zero Duplicate Guarantee</span>
+            </div>
+          </div>
+          <p class="section-description">Every examination year and category is distinct, reflecting authentic official papers set for that exact year and board. Choose a paper to start timed CBT practice or browse all questions with complete worked solutions.</p>
+
+          <!-- Board Filter Tabs -->
+          <div style="display:flex; gap:.5rem; flex-wrap:wrap; margin:1rem 0 .8rem;" id="cbtBoardFilterTabs">
+            <button type="button" class="tab active" data-board="all" onclick="schoolController.filterCbtPapers('all', this)">All Boards</button>
+            <button type="button" class="tab" data-board="waec" onclick="schoolController.filterCbtPapers('waec', this)">WAEC (WASSCE)</button>
+            <button type="button" class="tab" data-board="jamb" onclick="schoolController.filterCbtPapers('jamb', this)">JAMB (UTME)</button>
+            <button type="button" class="tab" data-board="neco" onclick="schoolController.filterCbtPapers('neco', this)">NECO (SSCE)</button>
+            <button type="button" class="tab" data-board="gce" onclick="schoolController.filterCbtPapers('gce', this)">GCE (Nov/Dec)</button>
+            <button type="button" class="tab" data-board="alevel" onclick="schoolController.filterCbtPapers('alevel', this)">A'LEVEL (Cambridge/IJMB)</button>
+          </div>
+
+          <!-- Subject & Keyword Filter Bar -->
+          <div style="display:flex; gap:.8rem; align-items:center; flex-wrap:wrap; margin-bottom:1.2rem;">
+            <label style="display:inline-flex; align-items:center; gap:.4rem; font-size:.82rem; font-weight:700;">
+              Subject:
+              <select id="cbtPapersSubjectFilter" onchange="schoolController.handleCbtSubjectFilter(this.value)" style="padding:.45rem .8rem; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-weight:600;">
+                <option value="all">All Subjects</option>
+                <option value="General Mathematics">General Mathematics</option>
+                <option value="English Language">English Language</option>
+                <option value="Physics">Physics</option>
+                <option value="Chemistry">Chemistry</option>
+                <option value="Biology">Biology</option>
+                <option value="Economics">Economics</option>
+                <option value="Government">Government</option>
+                <option value="Literature in English">Literature in English</option>
+                <option value="Financial Accounting">Financial Accounting</option>
+                <option value="Commerce">Commerce</option>
+                <option value="Civic Education">Civic Education</option>
+                <option value="Agricultural Science">Agricultural Science</option>
+                <option value="Further Mathematics">Further Mathematics</option>
+                <option value="Christian Religious Studies">Christian Religious Studies</option>
+                <option value="Islamic Religious Studies">Islamic Religious Studies</option>
+                <option value="Data Processing">Data Processing</option>
+              </select>
+            </label>
+            <input type="text" id="cbtPapersSearchInput" placeholder="🔍 Search paper by subject or year (e.g. 2006, English, Physics)..." oninput="schoolController.handleCbtSearchInput(this.value)" style="flex:1; min-width:220px; padding:.45rem .8rem; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:.85rem;">
+          </div>
+
+          <!-- Papers Cards Grid -->
+          <div id="studentCbtPapersGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:1rem;">
+            <div style="grid-column:1/-1; text-align:center; padding:2rem; color:var(--muted);">Loading authentic national examination papers...</div>
+          </div>
+        </section>
+
+        <!-- STUDY QUESTION BROWSER SECTION (Opens when student clicks "Study Questions & Answers") -->
+        <section class="card hidden" id="studentCbtStudyBrowserSection" style="margin-top:1.5rem; border-left:4px solid var(--primary);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.8rem; padding-bottom:.9rem; border-bottom:1px solid var(--border); margin-bottom:1.2rem;">
+            <button type="button" class="btn-sm btn-sm-outline" onclick="schoolController.closeCbtStudyBrowser()" style="padding:.5rem 1rem; border-radius:8px; font-weight:700;">
+              ← Back to Examination Papers
+            </button>
+            <div style="display:flex; align-items:center; gap:.6rem; flex-wrap:wrap;">
+              <span class="badge badge-gold" id="studyBrowserBoardBadge">WAEC 2006</span>
+              <span class="badge badge-blue" id="studyBrowserSubjectBadge">English Language</span>
+              <span class="badge badge-green" id="studyBrowserCountBadge">50 Questions</span>
+            </div>
+            <button type="button" class="btn-primary" id="btnStudyPracticeNow" onclick="schoolController.launchCbtFromStudyBrowser()" style="padding:.5rem 1.2rem; border-radius:8px; font-weight:750; font-size:.85rem;">
+              🚀 Practice in CBT Mode
+            </button>
+          </div>
+
+          <div style="background:var(--bg); border:1px solid var(--border); padding:.75rem 1rem; border-radius:10px; margin-bottom:1.2rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.6rem;">
+            <div>
+              <strong style="font-size:.9rem; color:var(--text); display:block;" id="studyBrowserTitle">WAEC 2006 English Language Examination Paper</strong>
+              <small style="color:var(--muted); font-size:.8rem;">Authentic national examination questions with official options &amp; step-by-step worked marking scheme.</small>
+            </div>
+            <span class="badge badge-green">L3 Step-by-Step Marking Guide</span>
+          </div>
+
+          <!-- Questions List -->
+          <div id="cbtStudyQuestionsList" style="display:flex; flex-direction:column; gap:1.25rem;"></div>
         </section>
 
         <!-- Active CBT Examination Simulator Interface (Hidden until started) -->
@@ -4972,9 +5210,9 @@
     <section class="aloc-hero-card">
       <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">
         <div>
-          <p class="eyebrow" style="margin-bottom:.3rem;">ACADEMIC CURRICULUM & QUESTION BANK</p>
-          <h2 style="margin:0; font-size:1.6rem;">National Examination Curriculum Vault & CBT Station</h2>
-          <p style="margin:.4rem 0 0; color:var(--muted); font-size:.88rem;">Explore official WAEC, JAMB, GCE, NECO & A'Level past questions (1978–2026), view worked explanations, and directly export questions into class assignments.</p>
+          <p class="eyebrow" style="margin-bottom:.3rem;">ACADEMIC CURRICULUM &amp; QUESTION BANK</p>
+          <h2 style="margin:0; font-size:1.6rem;">National Examination Curriculum Vault &amp; CBT Station</h2>
+          <p style="margin:.4rem 0 0; color:var(--muted); font-size:.88rem;">Explore official WAEC, JAMB, GCE, NECO &amp; A'Level past questions (1978–2026), preview CBT testing, view worked explanations, and directly export questions into class assignments.</p>
         </div>
         <div style="display:flex; gap:.6rem; align-items:center; flex-wrap:wrap;">
           <span class="aloc-status-badge online" id="staffAlocStatusBadge">● Unified API Engine Live</span>
@@ -4983,8 +5221,32 @@
       </div>
     </section>
 
+    <!-- Staff School Mode Tabs -->
+    <div style="display:flex; gap:.6rem; margin-bottom:1.2rem; flex-wrap:wrap;">
+      <button type="button" class="tab active" id="staffTabPapersBtn" onclick="schoolController.switchStaffSchoolTab('papers', this)">📚 Available CBT Past Papers (Preview &amp; Test)</button>
+      <button type="button" class="tab" id="staffTabSearchBtn" onclick="schoolController.switchStaffSchoolTab('search', this)">🔍 Question Search &amp; Assignment Builder</button>
+    </div>
+
+    <!-- Staff Available CBT Papers Directory -->
+    <section class="card" id="staffCbtPapersSection" style="margin-bottom:1.5rem;">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">NATIONAL EXAMINATION REPOSITORY</p>
+          <h2>Available Examination Papers for Instruction &amp; Testing</h2>
+        </div>
+        <div style="display:flex; gap:.5rem; align-items:center;">
+          <span class="badge badge-green">Distinct Board &amp; Year Archives</span>
+        </div>
+      </div>
+      <p class="section-description">Browse authentic papers across WAEC, JAMB, NECO, GCE, and A-Level. Preview papers in CBT simulator or inspect step-by-step solutions to teach your students.</p>
+
+      <div id="staffCbtPapersGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:1rem; margin-top:1.2rem;">
+        <div style="grid-column:1/-1; text-align:center; padding:2rem; color:var(--muted);">Loading authentic examination papers catalog...</div>
+      </div>
+    </section>
+
     <!-- Staff Question Browser Card -->
-    <section class="card">
+    <section class="card hidden" id="staffQuestionSearchCard">
       <div class="section-heading">
         <div>
           <p class="eyebrow">CURRICULUM EXPLORER</p>
@@ -5972,11 +6234,14 @@
           <p class="eyebrow">INTEGRATED PROVIDERS & ARCHITECTURE</p>
           <h2>Multi-API Gateway Integrations</h2>
         </div>
-        <button type="button" class="btn-primary" onclick="schoolController.adminRunMultiApiDiagnostics()" style="padding:.5rem 1.1rem; border-radius:8px; font-weight:750; font-size:.82rem;">⚡ Test All Latencies</button>
+        <div style="display:flex; gap:.6rem; align-items:center; flex-wrap:wrap;">
+          <button type="button" class="btn-sm btn-primary" onclick="schoolController.adminOpenEditProvider('new')" style="padding:.5rem 1.1rem; border-radius:8px; font-weight:750; font-size:.82rem;">➕ Add Custom API Gateway</button>
+          <button type="button" class="btn-sm btn-sm-outline" onclick="schoolController.adminRunMultiApiDiagnostics()" style="padding:.5rem 1.1rem; border-radius:8px; font-weight:750; font-size:.82rem;">⚡ Test All Latencies</button>
+        </div>
       </div>
-      <p class="section-description">The platform coordinates three high-fidelity question engines into a single seamless solution. Toggle providers and test network latency below.</p>
+      <p class="section-description">The platform coordinates multi-provider API gateways into a single seamless solution. Admin can edit endpoints, update API credentials, toggle providers, and verify live response latency below.</p>
 
-      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:1.25rem; margin-top:1.2rem;">
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:1.25rem; margin-top:1.2rem;" id="adminApiProvidersGrid">
         <!-- Provider 1: ALOC Station API -->
         <div style="border:1.5px solid var(--border); border-radius:14px; padding:1.25rem; background:var(--bg);">
           <div style="display:flex; justify-content:space-between; align-items:flex-start;">
@@ -5989,7 +6254,10 @@
           <p style="font-size:.8rem; color:var(--muted); margin:.4rem 0 .8rem; line-height:1.5;">National past question repository with L3 step-by-step worked explanations.</p>
           <div style="display:flex; justify-content:space-between; align-items:center; margin-top:.5rem;">
             <span style="font-size:.76rem; font-family:monospace; color:var(--muted);">questions.aloc.com.ng</span>
-            <button type="button" class="btn-sm btn-sm-view" onclick="schoolController.adminPingProvider('aloc')" style="padding:.25rem .6rem; font-size:.72rem;">⚡ Ping</button>
+            <div style="display:flex; gap:.35rem;">
+              <button type="button" class="btn-sm btn-sm-edit" onclick="schoolController.adminOpenEditProvider('aloc')" style="padding:.25rem .6rem; font-size:.72rem;">⚙️ Edit API</button>
+              <button type="button" class="btn-sm btn-sm-view" onclick="schoolController.adminPingProvider('aloc')" style="padding:.25rem .6rem; font-size:.72rem;">⚡ Ping</button>
+            </div>
           </div>
         </div>
 
@@ -6005,7 +6273,10 @@
           <p style="font-size:.8rem; color:var(--muted); margin:.4rem 0 .8rem; line-height:1.5;">Regional West African archive for WAEC, NECO, GCE, and A-Level curricula.</p>
           <div style="display:flex; justify-content:space-between; align-items:center; margin-top:.5rem;">
             <span style="font-size:.76rem; font-family:monospace; color:var(--muted);">api.examfocus.org</span>
-            <button type="button" class="btn-sm btn-sm-view" onclick="schoolController.adminPingProvider('examfocus')" style="padding:.25rem .6rem; font-size:.72rem;">⚡ Ping</button>
+            <div style="display:flex; gap:.35rem;">
+              <button type="button" class="btn-sm btn-sm-edit" onclick="schoolController.adminOpenEditProvider('examfocus')" style="padding:.25rem .6rem; font-size:.72rem;">⚙️ Edit API</button>
+              <button type="button" class="btn-sm btn-sm-view" onclick="schoolController.adminPingProvider('examfocus')" style="padding:.25rem .6rem; font-size:.72rem;">⚡ Ping</button>
+            </div>
           </div>
         </div>
 
@@ -6021,7 +6292,10 @@
           <p style="font-size:.8rem; color:var(--muted); margin:.4rem 0 .8rem; line-height:1.5;">Complete NERDC curriculum vault covering all 35+ subjects & trades (1978–2026).</p>
           <div style="display:flex; justify-content:space-between; align-items:center; margin-top:.5rem;">
             <span style="font-size:.76rem; font-family:monospace; color:var(--muted);">local://curriculum-vault</span>
-            <button type="button" class="btn-sm btn-sm-view" onclick="schoolController.adminPingProvider('national_vault')" style="padding:.25rem .6rem; font-size:.72rem;">⚡ Ping</button>
+            <div style="display:flex; gap:.35rem;">
+              <button type="button" class="btn-sm btn-sm-edit" onclick="schoolController.adminOpenEditProvider('national_vault')" style="padding:.25rem .6rem; font-size:.72rem;">⚙️ Edit API</button>
+              <button type="button" class="btn-sm btn-sm-view" onclick="schoolController.adminPingProvider('national_vault')" style="padding:.25rem .6rem; font-size:.72rem;">⚡ Ping</button>
+            </div>
           </div>
         </div>
       </div>
@@ -8143,6 +8417,67 @@
   </div> <!-- /#adminMainContent -->
 </div>
 
+<!-- ADMIN CBT API PROVIDER EDIT & CONFIGURATION MODAL -->
+<div id="adminApiProviderModal" class="modal-overlay hidden" style="display:none; z-index:99999;">
+  <div class="modal-card" style="max-width:550px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:.8rem;">
+      <h2 id="adminApiProviderModalHeading" style="font-size:1.35rem; font-weight:750; color:var(--text); margin:0;">Edit API Provider Configuration</h2>
+      <button type="button" onclick="schoolController.closeAdminApiProviderModal()" style="border:none; background:none; font-size:1.6rem; cursor:pointer; color:var(--muted); line-height:1;" aria-label="Close modal">&times;</button>
+    </div>
+    <p class="section-description" id="adminApiProviderModalDesc" style="margin-bottom:1.2rem;">Configure credentials, endpoint URLs, and priority for this examination question gateway.</p>
+
+    <form id="adminApiProviderForm" onsubmit="schoolController.adminSaveProviderConfig(event)">
+      <input type="hidden" id="adminApiProviderKey" value="aloc">
+
+      <div class="form-group" style="margin-bottom:1rem;">
+        <label for="adminApiProviderName" style="display:block; font-size:.84rem; font-weight:700; margin-bottom:.3rem;">Provider Display Name *</label>
+        <input type="text" id="adminApiProviderName" required placeholder="e.g. ALOC Station API" style="width:100%; padding:.65rem .8rem; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); font-weight:600;">
+      </div>
+
+      <div class="form-group" style="margin-bottom:1rem;">
+        <label for="adminApiProviderEndpoint" style="display:block; font-size:.84rem; font-weight:700; margin-bottom:.3rem;">API Endpoint URL *</label>
+        <input type="url" id="adminApiProviderEndpoint" required placeholder="https://questions.aloc.com.ng/api/v2/m" style="width:100%; padding:.65rem .8rem; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); font-family:monospace; font-size:.88rem;">
+      </div>
+
+      <div class="form-group" style="margin-bottom:1rem;">
+        <label for="adminApiProviderKeyInput" style="display:block; font-size:.84rem; font-weight:700; margin-bottom:.3rem;">API Secret Key / Access Token *</label>
+        <div style="display:flex; gap:.5rem; align-items:center;">
+          <input type="password" id="adminApiProviderKeyInput" placeholder="Enter API Key / Token" style="flex:1; padding:.65rem .8rem; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); font-family:monospace; font-size:.88rem;">
+          <button type="button" class="btn-sm" onclick="schoolController.toggleApiProviderKeyVisibility()" title="Toggle visibility" style="padding:.65rem .8rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer;">👁️</button>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-bottom:1rem;">
+        <div class="form-group">
+          <label for="adminApiProviderPriority" style="display:block; font-size:.84rem; font-weight:700; margin-bottom:.3rem;">Priority Order (1-10) *</label>
+          <input type="number" id="adminApiProviderPriority" min="1" max="10" value="1" required style="width:100%; padding:.65rem .8rem; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); font-weight:700;">
+        </div>
+
+        <div class="form-group">
+          <label for="adminApiProviderStatus" style="display:block; font-size:.84rem; font-weight:700; margin-bottom:.3rem;">Gateway Status *</label>
+          <select id="adminApiProviderStatus" style="width:100%; padding:.65rem .8rem; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); font-weight:600;">
+            <option value="1">Active / Operational</option>
+            <option value="0">Inactive / Disabled</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Live Test & Ping Result Box -->
+      <div id="adminModalPingStatus" style="display:none; padding:.75rem 1rem; border-radius:8px; margin-bottom:1.2rem; font-size:.85rem; font-family:monospace;"></div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:.8rem; margin-top:1.2rem; padding-top:1rem; border-top:1px solid var(--border); flex-wrap:wrap;">
+        <button type="button" class="btn-sm btn-sm-view" onclick="schoolController.adminTestProviderInModal()" style="padding:.6rem 1.1rem; border-radius:8px; font-weight:750;">
+          ⚡ Test Connection &amp; Latency
+        </button>
+        <div style="display:flex; gap:.6rem;">
+          <button type="button" class="btn-sm btn-sm-outline" onclick="schoolController.closeAdminApiProviderModal()" style="padding:.6rem 1.2rem; border-radius:8px;">Cancel</button>
+          <button type="submit" class="btn-primary" id="btnSaveApiProvider" style="padding:.6rem 1.5rem; border-radius:8px; font-weight:750;">💾 Save API Configuration</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- ADD / EDIT RESOURCE MODAL -->
 <div id="resourceModal" class="modal-overlay hidden" style="display:none;">
   <div class="modal-card">
@@ -9678,9 +10013,9 @@
 
 <!-- JavaScript Modules -->
 <script src="js/libs/chart.umd.min.js"></script>
-<script src="js/models/school-model.js?v=31"></script>
-<script src="js/views/school-view.js?v=31"></script>
-<script src="js/controllers/school-controller.js?v=31"></script>
-<script src="js/app.js?v=31"></script>
+<script src="js/models/school-model.js?v=37"></script>
+<script src="js/views/school-view.js?v=37"></script>
+<script src="js/controllers/school-controller.js?v=37"></script>
+<script src="js/app.js?v=37"></script>
 </body>
 </html>

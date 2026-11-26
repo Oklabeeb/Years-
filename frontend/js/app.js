@@ -4,6 +4,48 @@
 
 window.currentRole = 'admin';
 
+let scrollbarUpdateFrame = 0;
+let pendingScrollbarElement = document.documentElement;
+
+window.updatePortalScrollbar = function(scrollElement) {
+  const root = document.documentElement;
+  const element = scrollElement || root;
+  const viewportHeight = element === root ? window.innerHeight : element.clientHeight;
+  const maxScroll = Math.max(0, element.scrollHeight - viewportHeight);
+  const scrollTop = element === root ? (window.scrollY || root.scrollTop) : element.scrollTop;
+  const progress = maxScroll ? Math.min(1, Math.max(0, scrollTop / maxScroll)) : 0;
+  const colors = [[22, 95, 82], [32, 88, 164], [233, 130, 150]];
+  const colorPosition = progress * (colors.length - 1);
+  const colorIndex = Math.min(colors.length - 2, Math.floor(colorPosition));
+  const colorProgress = colorPosition - colorIndex;
+  const color = colors[colorIndex].map((channel, index) =>
+    Math.round(channel + (colors[colorIndex + 1][index] - channel) * colorProgress)
+  );
+  const isDark = document.body.getAttribute('data-theme') === 'dark';
+
+  root.style.setProperty('--scrollbar-thumb', `rgb(${color.join(', ')})`);
+  root.style.setProperty('--scrollbar-track', isDark ? '#172729' : '#dce9e7');
+};
+
+function schedulePortalScrollbarUpdate(element) {
+  pendingScrollbarElement = element || document.documentElement;
+  if (scrollbarUpdateFrame) return;
+
+  scrollbarUpdateFrame = window.requestAnimationFrame(() => {
+    scrollbarUpdateFrame = 0;
+    window.updatePortalScrollbar(pendingScrollbarElement);
+  });
+}
+
+window.addEventListener('scroll', () => schedulePortalScrollbarUpdate(), { passive: true });
+window.addEventListener('resize', () => schedulePortalScrollbarUpdate(), { passive: true });
+document.addEventListener('scroll', event => {
+  if (event.target instanceof Element && event.target !== document.documentElement && event.target !== document.body) {
+    schedulePortalScrollbarUpdate(event.target);
+  }
+}, { capture: true, passive: true });
+window.updatePortalScrollbar();
+
 // MASTER CURRICULUM SUBJECTS (Categorized & Verified)
 window.ALL_CURRICULUM_SUBJECTS = [
   // Core Compulsory
@@ -152,6 +194,7 @@ window.selectPortalRole = function(role) {
 window.backToRoleChooser = function() {
   const roleChooser = document.getElementById('roleChooser');
   const authPanel = document.getElementById('authPanel');
+  const loginScreen = document.getElementById('loginScreen');
 
   if (roleChooser) {
     roleChooser.classList.remove('hidden');
@@ -161,9 +204,13 @@ window.backToRoleChooser = function() {
     authPanel.classList.add('hidden');
     authPanel.style.display = 'none';
   }
+  if (loginScreen) loginScreen.scrollTop = 0;
 };
 
 window.setAuthMode = function(mode) {
+  const loginScreen = document.getElementById('loginScreen');
+  if (loginScreen) loginScreen.scrollTop = 0;
+
   const role = window.currentRole || 'student';
   const loginModeBtn = document.getElementById('loginModeButton');
   const signupModeBtn = document.getElementById('signupModeButton');
@@ -888,6 +935,51 @@ window.filterStaffAdminResources = function(type, triggerBtn) {
   schoolController.filterResources(type, triggerBtn);
 };
 
+// CBT Station & Examination Papers Globals
+window.filterCbtPapers = function(board, triggerEl) {
+  schoolController.filterCbtPapers(board, triggerEl);
+};
+
+window.startDirectCbtPractice = function(board, subject, year, limit) {
+  schoolController.startDirectCbtPractice(board, subject, year, limit);
+};
+
+window.openCbtStudyBrowser = function(board, subject, year) {
+  schoolController.openCbtStudyBrowser(board, subject, year);
+};
+
+window.closeCbtStudyBrowser = function() {
+  schoolController.closeCbtStudyBrowser();
+};
+
+window.launchCbtFromStudyBrowser = function() {
+  schoolController.launchCbtFromStudyBrowser();
+};
+
+window.switchStaffSchoolTab = function(tabName, triggerBtn) {
+  schoolController.switchStaffSchoolTab(tabName, triggerBtn);
+};
+
+window.adminOpenEditProvider = function(providerKey) {
+  schoolController.adminOpenEditProvider(providerKey);
+};
+
+window.closeAdminApiProviderModal = function() {
+  schoolController.closeAdminApiProviderModal();
+};
+
+window.toggleApiProviderKeyVisibility = function() {
+  schoolController.toggleApiProviderKeyVisibility();
+};
+
+window.adminSaveProviderConfig = function(event) {
+  schoolController.adminSaveProviderConfig(event);
+};
+
+window.adminTestProviderInModal = function() {
+  schoolController.adminTestProviderInModal();
+};
+
 let searchDebounceTimer = null;
 window.handleResourceSearch = function(query) {
   clearTimeout(searchDebounceTimer);
@@ -1054,6 +1146,7 @@ window.toggleTheme = function() {
   const currentTheme = document.body.getAttribute('data-theme');
   const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
   document.body.setAttribute('data-theme', newTheme);
+  window.updatePortalScrollbar();
 };
 
 // Populate subjects in Staff "Publish Assignment" form
@@ -1132,6 +1225,24 @@ window.populateTimetableModalSubjects = function() {
 
 // 8. Auto Session Restoration on Page Load
 document.addEventListener('DOMContentLoaded', async () => {
+  const loginScreen = document.getElementById('loginScreen');
+  const urlParams = new URLSearchParams(window.location.search);
+  const demoNotice = document.getElementById('frontendDemoNotice');
+  const demoHeaderBadge = document.getElementById('frontendDemoHeaderBadge');
+  const skipWelcome = urlParams.has('student_id') || urlParams.has('reset_token');
+
+  if (schoolModel.isFrontendDemo()) {
+    if (demoNotice) demoNotice.classList.remove('hidden');
+    if (demoHeaderBadge) demoHeaderBadge.classList.remove('hidden');
+  }
+
+  if (skipWelcome) {
+    if (typeof window.dismissWelcomeScreen === 'function') {
+      window.dismissWelcomeScreen();
+    }
+    if (loginScreen) loginScreen.classList.remove('hidden');
+  }
+
   populateStaffAssignmentSubjects();
   updateNewStaffSubjectOptions();
   populateTimetableModalSubjects();
@@ -1140,6 +1251,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const user = await schoolModel.checkSession();
 
   if (user) {
+    if (typeof window.dismissWelcomeScreen === 'function') {
+      window.dismissWelcomeScreen();
+    }
+
     const loginScreen = document.getElementById('loginScreen');
     if (loginScreen) {
       loginScreen.classList.add('hidden');

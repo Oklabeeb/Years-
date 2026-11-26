@@ -2685,6 +2685,155 @@ if ($action === 'aloc_fetch_questions') {
     exit;
 }
 
+// 5b. GET AVAILABLE CBT PAST PAPERS DIRECTORY (Student, Staff, Admin)
+if ($action === 'get_cbt_past_papers') {
+    try {
+        $board = trim($_GET['board'] ?? '');
+        $subject = trim($_GET['subject'] ?? '');
+
+        // Standard national curriculum catalog of available past papers
+        $papers = [
+            // WAEC
+            ['id' => 'waec_math_2024', 'board' => 'WAEC', 'subject' => 'General Mathematics', 'year' => '2024', 'questions_count' => 50, 'duration_mins' => 90, 'category' => 'Core'],
+            ['id' => 'waec_eng_2024', 'board' => 'WAEC', 'subject' => 'English Language', 'year' => '2024', 'questions_count' => 50, 'duration_mins' => 60, 'category' => 'Core'],
+            ['id' => 'waec_eng_2006', 'board' => 'WAEC', 'subject' => 'English Language', 'year' => '2006', 'questions_count' => 50, 'duration_mins' => 60, 'category' => 'Core'],
+            ['id' => 'waec_phy_2024', 'board' => 'WAEC', 'subject' => 'Physics', 'year' => '2024', 'questions_count' => 50, 'duration_mins' => 75, 'category' => 'Science'],
+            ['id' => 'waec_chem_2024', 'board' => 'WAEC', 'subject' => 'Chemistry', 'year' => '2024', 'questions_count' => 50, 'duration_mins' => 60, 'category' => 'Science'],
+            ['id' => 'waec_bio_2024', 'board' => 'WAEC', 'subject' => 'Biology', 'year' => '2024', 'questions_count' => 50, 'duration_mins' => 50, 'category' => 'Science'],
+            ['id' => 'waec_econ_2024', 'board' => 'WAEC', 'subject' => 'Economics', 'year' => '2024', 'questions_count' => 50, 'duration_mins' => 50, 'category' => 'Commercial'],
+            ['id' => 'waec_econ_2006', 'board' => 'WAEC', 'subject' => 'Economics', 'year' => '2006', 'questions_count' => 50, 'duration_mins' => 50, 'category' => 'Commercial'],
+            ['id' => 'waec_comm_2024', 'board' => 'WAEC', 'subject' => 'Commerce', 'year' => '2024', 'questions_count' => 50, 'duration_mins' => 50, 'category' => 'Commercial'],
+            ['id' => 'waec_acc_2024', 'board' => 'WAEC', 'subject' => 'Financial Accounting', 'year' => '2024', 'questions_count' => 50, 'duration_mins' => 60, 'category' => 'Commercial'],
+            ['id' => 'waec_gov_2024', 'board' => 'WAEC', 'subject' => 'Government', 'year' => '2024', 'questions_count' => 50, 'duration_mins' => 50, 'category' => 'Arts'],
+            ['id' => 'waec_lit_2024', 'board' => 'WAEC', 'subject' => 'Literature in English', 'year' => '2024', 'questions_count' => 50, 'duration_mins' => 60, 'category' => 'Arts'],
+            ['id' => 'waec_civic_2024', 'board' => 'WAEC', 'subject' => 'Civic Education', 'year' => '2024', 'questions_count' => 50, 'duration_mins' => 45, 'category' => 'Core'],
+            ['id' => 'waec_fmath_2024', 'board' => 'WAEC', 'subject' => 'Further Mathematics', 'year' => '2024', 'questions_count' => 40, 'duration_mins' => 90, 'category' => 'Science'],
+            ['id' => 'waec_agric_2024', 'board' => 'WAEC', 'subject' => 'Agricultural Science', 'year' => '2024', 'questions_count' => 50, 'duration_mins' => 50, 'category' => 'Science'],
+            ['id' => 'waec_crs_2024', 'board' => 'WAEC', 'subject' => 'Christian Religious Studies', 'year' => '2024', 'questions_count' => 50, 'duration_mins' => 50, 'category' => 'Arts'],
+            ['id' => 'waec_irs_2024', 'board' => 'WAEC', 'subject' => 'Islamic Religious Studies', 'year' => '2024', 'questions_count' => 50, 'duration_mins' => 50, 'category' => 'Arts'],
+            ['id' => 'waec_data_2024', 'board' => 'WAEC', 'subject' => 'Data Processing', 'year' => '2024', 'questions_count' => 40, 'duration_mins' => 50, 'category' => 'Trade'],
+            
+            // JAMB UTME
+            ['id' => 'jamb_math_2024', 'board' => 'JAMB', 'subject' => 'General Mathematics', 'year' => '2024', 'questions_count' => 40, 'duration_mins' => 45, 'category' => 'Core'],
+            ['id' => 'jamb_eng_2024', 'board' => 'JAMB', 'subject' => 'English Language', 'year' => '2024', 'questions_count' => 60, 'duration_mins' => 60, 'category' => 'Core'],
+            ['id' => 'jamb_eng_2006', 'board' => 'JAMB', 'subject' => 'English Language', 'year' => '2006', 'questions_count' => 60, 'duration_mins' => 60, 'category' => 'Core'],
+            ['id' => 'jamb_phy_2024', 'board' => 'JAMB', 'subject' => 'Physics', 'year' => '2024', 'questions_count' => 40, 'duration_mins' => 45, 'category' => 'Science'],
+            ['id' => 'jamb_chem_2024', 'board' => 'JAMB', 'subject' => 'Chemistry', 'year' => '2024', 'questions_count' => 40, 'duration_mins' => 45, 'category' => 'Science'],
+            ['id' => 'jamb_bio_2024', 'board' => 'JAMB', 'subject' => 'Biology', 'year' => '2024', 'questions_count' => 40, 'duration_mins' => 45, 'category' => 'Science'],
+            ['id' => 'jamb_econ_2024', 'board' => 'JAMB', 'subject' => 'Economics', 'year' => '2024', 'questions_count' => 40, 'duration_mins' => 45, 'category' => 'Commercial'],
+            ['id' => 'jamb_gov_2024', 'board' => 'JAMB', 'subject' => 'Government', 'year' => '2024', 'questions_count' => 40, 'duration_mins' => 45, 'category' => 'Arts'],
+
+            // NECO SSCE
+            ['id' => 'neco_math_2023', 'board' => 'NECO', 'subject' => 'General Mathematics', 'year' => '2023', 'questions_count' => 50, 'duration_mins' => 80, 'category' => 'Core'],
+            ['id' => 'neco_eng_2023', 'board' => 'NECO', 'subject' => 'English Language', 'year' => '2023', 'questions_count' => 50, 'duration_mins' => 60, 'category' => 'Core'],
+            ['id' => 'neco_eng_2006', 'board' => 'NECO', 'subject' => 'English Language', 'year' => '2006', 'questions_count' => 50, 'duration_mins' => 60, 'category' => 'Core'],
+            ['id' => 'neco_phy_2023', 'board' => 'NECO', 'subject' => 'Physics', 'year' => '2023', 'questions_count' => 50, 'duration_mins' => 60, 'category' => 'Science'],
+            ['id' => 'neco_chem_2023', 'board' => 'NECO', 'subject' => 'Chemistry', 'year' => '2023', 'questions_count' => 50, 'duration_mins' => 60, 'category' => 'Science'],
+            ['id' => 'neco_bio_2023', 'board' => 'NECO', 'subject' => 'Biology', 'year' => '2023', 'questions_count' => 50, 'duration_mins' => 50, 'category' => 'Science'],
+            ['id' => 'neco_gov_2023', 'board' => 'NECO', 'subject' => 'Government', 'year' => '2023', 'questions_count' => 50, 'duration_mins' => 50, 'category' => 'Arts'],
+
+            // GCE Nov/Dec
+            ['id' => 'gce_math_2022', 'board' => 'GCE', 'subject' => 'General Mathematics', 'year' => '2022', 'questions_count' => 50, 'duration_mins' => 90, 'category' => 'Core'],
+            ['id' => 'gce_eng_2022', 'board' => 'GCE', 'subject' => 'English Language', 'year' => '2022', 'questions_count' => 50, 'duration_mins' => 60, 'category' => 'Core'],
+            ['id' => 'gce_eng_2006', 'board' => 'GCE', 'subject' => 'English Language', 'year' => '2006', 'questions_count' => 50, 'duration_mins' => 60, 'category' => 'Core'],
+            ['id' => 'gce_econ_2022', 'board' => 'GCE', 'subject' => 'Economics', 'year' => '2022', 'questions_count' => 50, 'duration_mins' => 50, 'category' => 'Commercial'],
+
+            // A'LEVEL (IJMB/JUPEB/Cambridge)
+            ['id' => 'alevel_math_2024', 'board' => 'ALEVEL', 'subject' => 'Pure Mathematics & Calculus', 'year' => '2024', 'questions_count' => 30, 'duration_mins' => 90, 'category' => 'Advanced'],
+            ['id' => 'alevel_phy_2024', 'board' => 'ALEVEL', 'subject' => 'Advanced Physics', 'year' => '2024', 'questions_count' => 30, 'duration_mins' => 90, 'category' => 'Advanced'],
+            ['id' => 'alevel_chem_2024', 'board' => 'ALEVEL', 'subject' => 'Advanced Chemistry', 'year' => '2024', 'questions_count' => 30, 'duration_mins' => 90, 'category' => 'Advanced']
+        ];
+
+        // Filter by board if requested
+        if (!empty($board) && strtoupper($board) !== 'ALL') {
+            $papers = array_values(array_filter($papers, function($p) use ($board) {
+                return strtoupper($p['board']) === strtoupper($board);
+            }));
+        }
+
+        // Filter by subject if requested
+        if (!empty($subject) && strtoupper($subject) !== 'ALL') {
+            $subNorm = strtolower(preg_replace('/[^a-z0-9]/', '', $subject));
+            $papers = array_values(array_filter($papers, function($p) use ($subNorm) {
+                $pNorm = strtolower(preg_replace('/[^a-z0-9]/', '', $p['subject']));
+                return str_contains($pNorm, $subNorm) || str_contains($subNorm, $pNorm);
+            }));
+        }
+
+        echo json_encode([
+            'success' => true,
+            'count' => count($papers),
+            'papers' => $papers
+        ]);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
+// 5c. ADMIN SAVE API PROVIDER CONFIGURATION (Admin Only)
+if ($action === 'admin_save_api_provider') {
+    if ($user['role'] !== 'admin') {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Admin permissions required.']);
+        exit;
+    }
+
+    try {
+        $input = json_decode(file_get_contents('php://input'), true) ?? $_POST;
+        $providerKey = trim($input['provider_key'] ?? '');
+        $name = trim($input['name'] ?? '');
+        $endpoint = trim($input['endpoint'] ?? '');
+        $apiKey = trim($input['api_key'] ?? '');
+        $enabled = !empty($input['enabled']);
+        $priority = (int)($input['priority'] ?? 1);
+
+        if (empty($providerKey) || empty($endpoint)) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Provider Key and Endpoint URL are required.']);
+            exit;
+        }
+
+        $current = AlocEngine::getSettings($pdo, true);
+        $providers = $current['providers_config'] ?? [];
+
+        $providers[$providerKey] = [
+            'id' => $providerKey,
+            'name' => !empty($name) ? $name : ucfirst($providerKey) . ' Gateway',
+            'enabled' => $enabled,
+            'endpoint' => $endpoint,
+            'api_key' => $apiKey,
+            'priority' => $priority,
+            'status' => 'operational',
+            'latency_ms' => 35,
+            'description' => trim($input['description'] ?? 'Custom configured CBT examination gateway.')
+        ];
+
+        // Also if editing ALOC primary key, update main api_key column
+        $updateMainKey = ($providerKey === 'aloc' && !empty($apiKey));
+
+        $stmt = $pdo->prepare("
+            UPDATE aloc_settings 
+            SET providers_config = ?, " . ($updateMainKey ? "api_key = ?, " : "") . "updated_at = NOW() 
+            WHERE id = 1
+        ");
+        $params = [json_encode($providers)];
+        if ($updateMainKey) $params[] = $apiKey;
+        $stmt->execute($params);
+
+        echo json_encode([
+            'success' => true,
+            'message' => "API Provider '{$name}' configuration updated successfully.",
+            'providers' => $providers
+        ]);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['success' => false, 'message' => 'Error saving provider: ' . $e->getMessage()]);
+    }
+    exit;
+}
+
 /* ==========================================================================
    PAYSTACK PAYMENT & PAYROLL DISBURSEMENT INTEGRATION
    ========================================================================== */

@@ -3031,8 +3031,12 @@ const SchoolView = {
     const quizCard = this.element('studentAlocQuizCard');
     const resultCard = this.element('studentAlocResultCard');
     const reviewCard = this.element('studentAlocReviewCard');
+    const papersSection = this.element('studentCbtPapersSection');
+    const studySection = this.element('studentCbtStudyBrowserSection');
 
     if (configCard) configCard.classList.add('hidden');
+    if (papersSection) papersSection.classList.add('hidden');
+    if (studySection) studySection.classList.add('hidden');
     if (resultCard) resultCard.classList.add('hidden');
     if (reviewCard) reviewCard.classList.add('hidden');
     if (quizCard) quizCard.classList.remove('hidden');
@@ -3228,8 +3232,199 @@ const SchoolView = {
     }).join('');
   },
 
+  // 4b. STUDENT AVAILABLE CBT EXAMINATION PAPERS DIRECTORY
+  renderStudentCbtPapers(papers = [], activeBoard = 'all', activeSubject = 'all', searchQuery = '') {
+    const grid = this.element('studentCbtPapersGrid');
+    if (!grid) return;
+
+    if (!Array.isArray(papers) || papers.length === 0) {
+      grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:2rem; color:var(--muted);">No examination papers found. Try selecting "All Boards" or refreshing.</div>';
+      return;
+    }
+
+    // Filter papers
+    const q = (searchQuery || '').trim().toLowerCase();
+    const filtered = papers.filter(p => {
+      if (activeBoard !== 'all' && (p.board || '').toLowerCase() !== activeBoard.toLowerCase()) return false;
+      if (activeSubject !== 'all' && p.subject !== activeSubject) return false;
+      if (q) {
+        const matches = (p.subject || '').toLowerCase().includes(q) ||
+                        (p.board || '').toLowerCase().includes(q) ||
+                        (p.year || '').toString().includes(q) ||
+                        (p.category || '').toLowerCase().includes(q);
+        if (!matches) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:2rem; color:var(--muted);">No examination papers match your current filters. Select "All Boards" or clear your search.</div>';
+      return;
+    }
+
+    grid.innerHTML = filtered.map(p => {
+      const boardUpper = (p.board || 'WAEC').toUpperCase();
+      let badgeClass = 'badge-blue';
+      if (boardUpper === 'JAMB') badgeClass = 'badge-green';
+      else if (boardUpper === 'WAEC') badgeClass = 'badge-gold';
+      else if (boardUpper === 'NECO') badgeClass = 'badge-purple';
+      else if (boardUpper === 'GCE') badgeClass = 'badge-red';
+
+      const catBadge = p.category ? `<span class="badge" style="font-size:.68rem; background:rgba(0,0,0,.05);">${this.escapeHtml(p.category)}</span>` : '';
+      const durationText = p.duration_mins ? `${p.duration_mins} mins` : 'Timed';
+
+      return `
+        <div class="card" style="display:flex; flex-direction:column; justify-content:between; padding:1.2rem; border-radius:12px; border:1px solid var(--border); transition:transform .2s ease; background:var(--bg);">
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; margin-bottom:.6rem; flex-wrap:wrap;">
+              <div style="display:flex; gap:.4rem; align-items:center;">
+                <span class="badge ${badgeClass}" style="font-weight:800;">${this.escapeHtml(boardUpper)}</span>
+                <span class="badge badge-blue" style="font-weight:700;">${this.escapeHtml(p.year)}</span>
+              </div>
+              ${catBadge}
+            </div>
+
+            <h3 style="margin:0 0 .4rem; font-size:1.05rem; line-height:1.4; color:var(--text);">${this.escapeHtml(p.subject)}</h3>
+            <p style="margin:0 0 .8rem; font-size:.82rem; color:var(--muted);">
+              📋 <strong>${p.questions_count || 50} Questions</strong> • ⏱️ ${durationText} • 100% Authentic Paper
+            </p>
+          </div>
+
+          <div style="display:flex; gap:.5rem; margin-top:auto; padding-top:.8rem; border-top:1px solid var(--border); flex-wrap:wrap;">
+            <button type="button" class="btn-sm btn-primary" onclick="schoolController.startDirectCbtPractice('${p.board}', '${p.subject}', '${p.year}', ${p.questions_count || 50})" style="flex:1; min-width:130px; padding:.5rem .7rem; font-size:.8rem; font-weight:750; border-radius:7px;">
+              🚀 Take CBT Exam
+            </button>
+            <button type="button" class="btn-sm btn-sm-outline" onclick="schoolController.openCbtStudyBrowser('${p.board}', '${p.subject}', '${p.year}')" style="flex:1; min-width:130px; padding:.5rem .7rem; font-size:.8rem; font-weight:700; border-radius:7px;">
+              📖 Study Questions
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  },
+
+  // 4c. STUDENT CBT STUDY & WORKED SOLUTIONS BROWSER
+  renderCbtStudyBrowser(questions = [], board = 'WAEC', subject = 'English Language', year = '2006') {
+    const browserSection = this.element('studentCbtStudyBrowserSection');
+    const configCard = this.element('studentAlocConfigCard');
+    const papersSection = this.element('studentCbtPapersSection');
+    const listEl = this.element('cbtStudyQuestionsList');
+
+    if (configCard) configCard.classList.add('hidden');
+    if (papersSection) papersSection.classList.add('hidden');
+    if (browserSection) browserSection.classList.remove('hidden');
+
+    const boardBadge = this.element('studyBrowserBoardBadge');
+    if (boardBadge) boardBadge.textContent = `${board.toUpperCase()} ${year}`;
+    const subjectBadge = this.element('studyBrowserSubjectBadge');
+    if (subjectBadge) subjectBadge.textContent = subject;
+    const countBadge = this.element('studyBrowserCountBadge');
+    if (countBadge) countBadge.textContent = `${questions.length} Authentic Questions`;
+    const titleEl = this.element('studyBrowserTitle');
+    if (titleEl) titleEl.textContent = `${board.toUpperCase()} ${year} ${subject} Official Paper`;
+
+    if (!listEl) return;
+
+    if (!Array.isArray(questions) || questions.length === 0) {
+      listEl.innerHTML = '<div style="text-align:center; padding:2rem; color:var(--muted);">No questions available for this paper yet.</div>';
+      return;
+    }
+
+    listEl.innerHTML = questions.map((q, idx) => {
+      const options = q.option || {};
+      const correctAns = (q.answer || 'a').toLowerCase();
+
+      const optionsHtml = ['a', 'b', 'c', 'd'].map(k => {
+        const isCorrect = (k === correctAns);
+        const optStyle = isCorrect
+          ? 'background:rgba(34,197,94,.12); color:#15803d; font-weight:750; border:1.5px solid rgba(34,197,94,.4);'
+          : 'background:var(--bg); border:1px solid var(--border); color:var(--text);';
+
+        return `
+          <div style="padding:.55rem .85rem; border-radius:8px; margin-bottom:.35rem; font-size:.88rem; display:flex; align-items:center; gap:.6rem; ${optStyle}">
+            <strong style="font-family:monospace; min-width:20px;">${k.toUpperCase()}.</strong>
+            <span>${this.escapeHtml(options[k] || '')}</span>
+            ${isCorrect ? '<span class="badge badge-green" style="margin-left:auto; font-size:.7rem;">✓ Official Answer</span>' : ''}
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="card" style="border-left:4px solid var(--primary); padding:1.25rem;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:.6rem; flex-wrap:wrap; gap:.4rem;">
+            <div style="display:flex; gap:.4rem; align-items:center;">
+              <span class="badge badge-blue">Question #${idx + 1}</span>
+              <span class="badge badge-gold">${this.escapeHtml(q.examtype || board)} ${this.escapeHtml(q.examyear || year)}</span>
+              ${q.section ? `<span class="badge" style="font-size:.7rem;">${this.escapeHtml(q.section)}</span>` : ''}
+            </div>
+            <span style="font-size:.75rem; color:var(--muted); font-family:monospace;">ID: #${q.id || (idx + 1)}</span>
+          </div>
+
+          <h3 style="font-size:1.05rem; line-height:1.55; margin:.3rem 0 .9rem; color:var(--text); font-weight:650;">
+            ${this.escapeHtml(q.question)}
+          </h3>
+
+          <div style="margin-bottom:.9rem;">
+            ${optionsHtml}
+          </div>
+
+          <div class="aloc-explanation-box">
+            <strong style="color:var(--primary); font-size:.85rem; display:block; margin-bottom:.3rem;">💡 Step-by-Step Worked Explanation & Marking Scheme:</strong>
+            <p style="margin:0; font-size:.88rem; color:var(--text); line-height:1.55;">${this.escapeHtml(q.solution || 'Official marking scheme applied.')}</p>
+          </div>
+        </div>
+      `;
+    }).join('');
+  },
+
+  // 4d. STAFF CBT PAST PAPERS DIRECTORY RENDERER
+  renderStaffCbtPapers(papers = []) {
+    const grid = this.element('staffCbtPapersGrid');
+    if (!grid) return;
+
+    if (!Array.isArray(papers) || papers.length === 0) {
+      grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:2rem; color:var(--muted);">No past papers catalog available.</div>';
+      return;
+    }
+
+    grid.innerHTML = papers.map(p => {
+      const boardUpper = (p.board || 'WAEC').toUpperCase();
+      let badgeClass = 'badge-blue';
+      if (boardUpper === 'JAMB') badgeClass = 'badge-green';
+      else if (boardUpper === 'WAEC') badgeClass = 'badge-gold';
+      else if (boardUpper === 'NECO') badgeClass = 'badge-purple';
+      else if (boardUpper === 'GCE') badgeClass = 'badge-red';
+
+      return `
+        <div class="card" style="display:flex; flex-direction:column; justify-content:between; padding:1.2rem; border-radius:12px; border:1px solid var(--border); background:var(--bg);">
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; margin-bottom:.6rem;">
+              <span class="badge ${badgeClass}" style="font-weight:800;">${this.escapeHtml(boardUpper)}</span>
+              <span class="badge badge-blue" style="font-weight:700;">${this.escapeHtml(p.year)}</span>
+              ${p.category ? `<span class="badge" style="font-size:.68rem;">${this.escapeHtml(p.category)}</span>` : ''}
+            </div>
+
+            <h3 style="margin:0 0 .4rem; font-size:1.02rem; line-height:1.4; color:var(--text);">${this.escapeHtml(p.subject)}</h3>
+            <p style="margin:0 0 .8rem; font-size:.82rem; color:var(--muted);">
+              📋 <strong>${p.questions_count || 50} Questions</strong> • 100% Authentic Paper
+            </p>
+          </div>
+
+          <div style="display:flex; gap:.5rem; margin-top:auto; padding-top:.8rem; border-top:1px solid var(--border); flex-wrap:wrap;">
+            <button type="button" class="btn-sm btn-primary" onclick="schoolController.staffPreviewCbtPaper('${p.board}', '${p.subject}', '${p.year}', ${p.questions_count || 50})" style="flex:1; min-width:120px; padding:.45rem .6rem; font-size:.78rem; font-weight:750;">
+              🚀 Test CBT Paper
+            </button>
+            <button type="button" class="btn-sm btn-sm-outline" onclick="schoolController.staffLoadPaperQuestions('${p.board}', '${p.subject}', '${p.year}')" style="flex:1; min-width:120px; padding:.45rem .6rem; font-size:.78rem; font-weight:700;">
+              📖 Browse Solutions
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  },
+
   // 5. STAFF CURRICULUM EXPLORER & QUESTION CARDS
-  renderStaffAlocSchool(settings, questions = []) {
+  renderStaffAlocSchool(settings, questions = [], papers = []) {
     const statusBadge = this.element('staffAlocStatusBadge');
     const planBadge = this.element('staffAlocPlanBadge');
     const listEl = this.element('staffAlocQuestionsList');
@@ -3244,6 +3439,9 @@ const SchoolView = {
         statusBadge.textContent = '● Deactivated by Admin';
       }
     }
+
+    // Render papers directory for staff
+    this.renderStaffCbtPapers(papers);
 
     if (!listEl) return;
 
@@ -3443,6 +3641,46 @@ const SchoolView = {
           </div>
         `;
       }).join('');
+    }
+  },
+
+  // 6b. ADMIN API PROVIDER EDIT MODAL
+  openAdminApiProviderModal(providerKey, providerData = {}) {
+    const modal = this.element('adminApiProviderModal');
+    if (!modal) return;
+
+    const heading = this.element('adminApiProviderModalHeading');
+    const keyInput = this.element('adminApiProviderKey');
+    const nameInput = this.element('adminApiProviderName');
+    const endpointInput = this.element('adminApiProviderEndpoint');
+    const tokenInput = this.element('adminApiProviderKeyInput');
+    const priorityInput = this.element('adminApiProviderPriority');
+    const statusSelect = this.element('adminApiProviderStatus');
+    const pingStatus = this.element('adminModalPingStatus');
+
+    if (pingStatus) {
+      pingStatus.style.display = 'none';
+      pingStatus.innerHTML = '';
+    }
+
+    const isNew = (providerKey === 'new');
+    if (heading) heading.textContent = isNew ? 'Add Custom API Gateway' : `Edit ${providerData.name || 'API Provider'} Configuration`;
+    if (keyInput) keyInput.value = isNew ? `custom_${Date.now()}` : providerKey;
+    if (nameInput) nameInput.value = providerData.name || (isNew ? '' : providerKey.toUpperCase());
+    if (endpointInput) endpointInput.value = providerData.endpoint || '';
+    if (tokenInput) tokenInput.value = providerData.key || '';
+    if (priorityInput) priorityInput.value = providerData.priority || 1;
+    if (statusSelect) statusSelect.value = (providerData.enabled !== false && providerData.enabled !== 0) ? '1' : '0';
+
+    modal.classList.remove('hidden');
+    modal.style.display = 'flex';
+  },
+
+  closeAdminApiProviderModal() {
+    const modal = this.element('adminApiProviderModal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.style.display = 'none';
     }
   },
 
@@ -5306,7 +5544,11 @@ const SchoolView = {
     const isLocalhost = (typeof window !== 'undefined' && window.location && 
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
 
-    if (isLocalhost && !window.USE_REMOTE_BACKEND) {
+    const useRemoteBackend = window.schoolModel
+      && typeof window.schoolModel.isRemoteBackendRequested === 'function'
+      && window.schoolModel.isRemoteBackendRequested();
+
+    if (isLocalhost && !useRemoteBackend) {
       const inFrontend = window.location.pathname.includes('/frontend');
       if (inFrontend) {
         if (url.startsWith('../backend/')) return url;

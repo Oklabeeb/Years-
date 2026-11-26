@@ -125,10 +125,45 @@ try {
             $pdo->exec("ALTER TABLE resources ADD COLUMN content MEDIUMTEXT NULL AFTER file_path");
         }
 
+        // Auto-migrate cbt_exam_questions table for high-fidelity distinct question persistence
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS cbt_exam_questions (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                exam_board VARCHAR(20) NOT NULL,
+                subject VARCHAR(100) NOT NULL,
+                canonical_subject VARCHAR(50) NOT NULL,
+                exam_year VARCHAR(10) NOT NULL,
+                question_number INT NOT NULL,
+                question TEXT NOT NULL,
+                option_a TEXT NOT NULL,
+                option_b TEXT NOT NULL,
+                option_c TEXT NOT NULL,
+                option_d TEXT NOT NULL,
+                correct_answer VARCHAR(5) NOT NULL,
+                solution TEXT NOT NULL,
+                section_tag VARCHAR(100) NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_board_sub_yr (exam_board, canonical_subject, exam_year),
+                UNIQUE KEY uk_board_sub_yr_q (exam_board, canonical_subject, exam_year, question_number)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ");
+
         // Seed and sync curriculum library (WAEC, JAMB, textbooks across all departments)
         require_once __DIR__ . '/includes/curriculum_library.php';
         $curriculumSeeded = seedCurriculumLibrary($pdo);
         $totalResources = (int)$pdo->query("SELECT COUNT(*) FROM resources")->fetchColumn();
+
+        // Seed distinct authentic CBT past questions across WAEC, JAMB, NECO, GCE, ALEVEL
+        require_once __DIR__ . '/includes/authentic_cbt_library.php';
+        AuthenticCbtLibrary::getDistinctExamQuestions($pdo, 'General Mathematics', 'WAEC', '2024', 20);
+        AuthenticCbtLibrary::getDistinctExamQuestions($pdo, 'English Language', 'WAEC', '2006', 20);
+        AuthenticCbtLibrary::getDistinctExamQuestions($pdo, 'English Language', 'JAMB', '2006', 20);
+        AuthenticCbtLibrary::getDistinctExamQuestions($pdo, 'English Language', 'NECO', '2006', 20);
+        AuthenticCbtLibrary::getDistinctExamQuestions($pdo, 'Physics', 'JAMB', '2024', 20);
+        AuthenticCbtLibrary::getDistinctExamQuestions($pdo, 'Chemistry', 'WAEC', '2024', 20);
+        AuthenticCbtLibrary::getDistinctExamQuestions($pdo, 'Economics', 'WAEC', '2006', 20);
+        AuthenticCbtLibrary::getDistinctExamQuestions($pdo, 'Government', 'NECO', '2023', 20);
+        $totalCbtQuestions = (int)$pdo->query("SELECT COUNT(*) FROM cbt_exam_questions")->fetchColumn();
 
         $migCol = $pdo->query("SHOW COLUMNS FROM users LIKE 'status'")->fetch(PDO::FETCH_ASSOC);
         $chatReadMigCol = $pdo->query("SHOW COLUMNS FROM users LIKE 'last_read_group_msg_id'")->fetch(PDO::FETCH_ASSOC);
@@ -147,6 +182,7 @@ try {
         'habeeb_admin_ready' => !empty($verifiedAdmin) && $verifiedAdmin['role'] === 'admin',
         'curriculum_seeded' => $curriculumSeeded ?? 0,
         'total_resources' => $totalResources ?? 0,
+        'cbt_questions_seeded' => $totalCbtQuestions ?? 0,
         'migration_error' => $migrationError ?? null,
         'env_frontend_origin' => getenv('FRONTEND_ORIGIN') ?: '(not set)',
         'received_origin' => $_SERVER['HTTP_ORIGIN'] ?? 'No origin received'

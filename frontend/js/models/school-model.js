@@ -5,6 +5,147 @@
 const schoolModel = {
   user: null,
 
+  isRemoteBackendRequested() {
+    if (typeof window === 'undefined') return false;
+
+    const backend = new URLSearchParams(window.location.search).get('backend');
+    if (backend === 'remote') return true;
+    if (backend === 'local') return false;
+
+    const isLocalhost = window.location.hostname === 'localhost'
+      || window.location.hostname === '127.0.0.1';
+    const isVsCodeLiveServer = isLocalhost && window.location.port === '5500';
+
+    return Boolean(window.USE_REMOTE_BACKEND) || isVsCodeLiveServer;
+  },
+
+  isFrontendDemo() {
+    return new URLSearchParams(window.location.search).get('demo') === '1';
+  },
+
+  createDemoUser(details = {}) {
+    const role = details.role || 'student';
+    const id = 9001;
+    const program = details.program || 'WAEC';
+    const department = details.department || 'Science';
+    const subjects = Array.isArray(details.subjects) && details.subjects.length
+      ? details.subjects
+      : (program === 'JAMB'
+        ? ['English Language', 'Mathematics', 'Physics', 'Chemistry']
+        : ['Mathematics', 'English Language', 'Civic Education', 'Data Processing', 'Biology', 'Chemistry', 'Physics', 'Agricultural Science', 'Geography', 'Economics', 'Government']);
+
+    return {
+      id,
+      role,
+      name: details.name || 'Demo Student',
+      email: details.email || 'student@example.test',
+      formatted_id: `STU-${String(id).padStart(4, '0')}`,
+      student_id: `STU-${String(id).padStart(4, '0')}`,
+      staff_id: `STF-${String(id).padStart(4, '0')}`,
+      program,
+      department,
+      subjects,
+      is_paid: 1,
+      is_verified: 1
+    };
+  },
+
+  demoResponse(data, ok = true) {
+    return { ok, status: ok ? 200 : 400, data };
+  },
+
+  async demoFetch(url, options = {}) {
+    const parsedUrl = new URL(url, window.location.href);
+    const action = parsedUrl.searchParams.get('action') || '';
+    const method = (options.method || 'GET').toUpperCase();
+    let body = {};
+    if ((action === 'login' || action === 'register') && typeof options.body === 'string') {
+      try {
+        body = JSON.parse(options.body);
+      } catch {
+        return this.demoResponse({ success: false, message: 'Invalid demo authentication request.' }, false);
+      }
+    }
+
+    if (parsedUrl.pathname.endsWith('/auth.php')) {
+      if (action === 'check_session') {
+        return this.demoResponse({ success: true, loggedIn: false, user: null });
+      }
+
+      if (action === 'login' || action === 'register') {
+        const role = body.role || 'student';
+        if (role !== 'student') {
+          return this.demoResponse({
+            success: false,
+            message: 'The frontend demo supports the Student portal only.'
+          }, false);
+        }
+
+        if (action === 'login' && (!body.email || !body.password)) {
+          return this.demoResponse({ success: false, message: 'Enter any demo email/ID and password to continue.' }, false);
+        }
+
+        if (action === 'register' && (!body.name || !body.email || !body.password)) {
+          return this.demoResponse({ success: false, message: 'Enter a name, email, and password to create a demo profile.' }, false);
+        }
+
+        const user = this.createDemoUser(body);
+        return this.demoResponse({
+          success: true,
+          user,
+          message: 'Demo access only. This profile is temporary and is not saved.'
+        });
+      }
+
+      if (action === 'logout') {
+        return this.demoResponse({ success: true, message: 'Demo session ended.' });
+      }
+    }
+
+    if (method !== 'GET') {
+      return this.demoResponse({
+        success: false,
+        message: 'This is a read-only frontend demo. Changes, payments, and account data are not saved.'
+      }, false);
+    }
+
+    if (action === 'student_overview') {
+      const demoUser = this.user || this.createDemoUser();
+      return this.demoResponse({
+        success: true,
+        subjects: demoUser.subjects,
+        assignments: [],
+        schedules: [],
+        submissions: []
+      });
+    }
+
+    if (action === 'get_academic_session') {
+      return this.demoResponse({
+        success: true,
+        academic_session: {
+          current_term: 'Term 1',
+          academic_session: '2025/2026',
+          display_label: 'Term 1 · 2025/2026'
+        }
+      });
+    }
+
+    if (parsedUrl.pathname.endsWith('/student_analytics.php')) {
+      return this.demoResponse({ success: false, message: 'Analytics are not available in the frontend demo.' }, false);
+    }
+
+    return this.demoResponse({
+      success: true,
+      data: [],
+      notices: [],
+      counts: { total: 0, student: 0, staff: 0, all: 0 },
+      leaderboard: [],
+      my_standing: null,
+      total_students: 0
+    });
+  },
+
   /**
    * Fetch student overview data (subjects, schedules, assignments)
    */
@@ -226,6 +367,8 @@ const schoolModel = {
         return url;
     }
 
+    if (this.isFrontendDemo()) return '#';
+
     // Remove old local backend prefixes if present
     const cleanUrl = url
         .replace(/^(\.\.\/)?backend\//, '')
@@ -235,7 +378,7 @@ const schoolModel = {
     const isLocalhost = (typeof window !== 'undefined' && window.location && 
         (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
 
-    if (isLocalhost && !window.USE_REMOTE_BACKEND) {
+    if (isLocalhost && !this.isRemoteBackendRequested()) {
         const inFrontend = window.location.pathname.includes('/frontend');
         return (inFrontend ? '../backend/' : 'backend/') + cleanUrl;
     }
@@ -252,6 +395,10 @@ const schoolModel = {
    * Safe fetch wrapper handling JSON responses and status errors
    */
   async safeFetch(url, options = {}) {
+    if (this.isFrontendDemo()) {
+        return this.demoFetch(url, options);
+    }
+
     const resolvedUrl = this.resolveApiUrl(url);
 
     try {
@@ -569,18 +716,12 @@ const schoolModel = {
       const id = formData.get('id');
       formData.append('action', id ? 'update_notice' : 'create_notice');
     }
-    // Uses fetch with multipart FormData
-    const noticesUrl = this.resolveApiUrl('api/notices.php');
-    const res = await fetch(noticesUrl, {
+    const res = await this.safeFetch('api/notices.php', {
       method: 'POST',
-      body: formData,
-      credentials: 'include'
+      body: formData
     });
-    const text = await res.text();
-    let data = null;
-    try { data = text ? JSON.parse(text) : null; } catch (e) {}
-    if (res.ok && data && data.success) return data;
-    throw new Error((data && data.message) || 'Failed to save notice.');
+    if (res.ok && res.data && res.data.success) return res.data;
+    throw new Error((res.data && res.data.message) || 'Failed to save notice.');
   },
 
   async deleteNotice(id) {
@@ -870,6 +1011,29 @@ const schoolModel = {
       return { disabled: true, message: res.data.message, data: [] };
     }
     throw new Error((res.data && res.data.message) || 'Failed to fetch ALOC questions.');
+  },
+
+  async getCbtPastPapers(board = '', subject = '') {
+    const query = new URLSearchParams();
+    if (board) query.set('board', board);
+    if (subject) query.set('subject', subject);
+    const res = await this.safeFetch(`api/resources.php?action=get_cbt_past_papers&${query.toString()}`);
+    if (res.ok && res.data && res.data.success) {
+      return res.data.papers || [];
+    }
+    return [];
+  },
+
+  async adminSaveApiProvider(providerData) {
+    const res = await this.safeFetch('api/resources.php?action=admin_save_api_provider', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(providerData)
+    });
+    if (res.ok && res.data && res.data.success) {
+      return res.data;
+    }
+    throw new Error((res.data && res.data.message) || 'Failed to save API provider configuration.');
   },
 
   /* ------------------------------------------------------------------------

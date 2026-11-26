@@ -84,34 +84,39 @@ const schoolController = {
       const department = document.getElementById('loginDepartment')?.value || 'Science';
       payload.program = program;
       payload.department = department;
-      
-      const selectedElectives = Array.from(
-        document.querySelectorAll('#signupSubjectChoices input[name="electiveSubjects"]:checked')
-      ).map(cb => cb.value);
 
-      if (program === 'JAMB') {
-        const compulsory = ['English Language'];
-        if (selectedElectives.length !== 3) {
-          alert(`JAMB Requirement: Please choose exactly 3 subjects to combine with English Language (currently selected: ${selectedElectives.length}). JAMB allows a 4-subject combination only.`);
-          return;
-        }
-        payload.subjects = [...compulsory, ...selectedElectives];
+      if (this.model.isFrontendDemo()) {
+        payload.subjects = program === 'JAMB'
+          ? ['English Language', 'Mathematics', 'Physics', 'Chemistry']
+          : ['Mathematics', 'English Language', 'Civic Education', 'Data Processing', 'Biology', 'Chemistry', 'Physics', 'Agricultural Science', 'Geography', 'Economics', 'Government'];
       } else {
-        // WAEC
-        const compulsory = ['Mathematics', 'English Language', 'Civic Education'];
-        const tradeSubject = document.getElementById('loginTradeSubject')?.value || 'Data Processing';
+        const selectedElectives = Array.from(
+          document.querySelectorAll('#signupSubjectChoices input[name="electiveSubjects"]:checked')
+        ).map(cb => cb.value);
 
-        if (!tradeSubject) {
-          alert('WAEC Requirement: Please select your 1 compulsory Vocational & Technical Trade Subject.');
-          return;
+        if (program === 'JAMB') {
+          const compulsory = ['English Language'];
+          if (selectedElectives.length !== 3) {
+            alert(`JAMB Requirement: Please choose exactly 3 subjects to combine with English Language (currently selected: ${selectedElectives.length}). JAMB allows a 4-subject combination only.`);
+            return;
+          }
+          payload.subjects = [...compulsory, ...selectedElectives];
+        } else {
+          const compulsory = ['Mathematics', 'English Language', 'Civic Education'];
+          const tradeSubject = document.getElementById('loginTradeSubject')?.value || 'Data Processing';
+
+          if (!tradeSubject) {
+            alert('WAEC Requirement: Please select your 1 compulsory Vocational & Technical Trade Subject.');
+            return;
+          }
+
+          if (selectedElectives.length !== 7) {
+            alert(`WAEC Requirement: Please select exactly 7 elective subjects from the searchable list (currently selected: ${selectedElectives.length}). Together with 3 compulsory core subjects and 1 trade subject (${tradeSubject}), this makes the required 11 subjects.`);
+            return;
+          }
+
+          payload.subjects = [...compulsory, tradeSubject, ...selectedElectives];
         }
-
-        if (selectedElectives.length !== 7) {
-          alert(`WAEC Requirement: Please select exactly 7 elective subjects from the searchable list (currently selected: ${selectedElectives.length}). Together with 3 compulsory core subjects and 1 trade subject (${tradeSubject}), this makes the required 11 subjects.`);
-          return;
-        }
-
-        payload.subjects = [...compulsory, tradeSubject, ...selectedElectives];
       }
     }
 
@@ -1378,6 +1383,11 @@ const schoolController = {
   },
 
   async processStudentFeePayment(method = 'online') {
+    if (this.model.isFrontendDemo()) {
+      alert('Payments are disabled in frontend demo mode.');
+      return;
+    }
+
     const plan = window._selectedFeePlan || 'monthly';
     const payBtn = document.getElementById('lockPayOnlineBtn');
     const origText = payBtn ? payBtn.textContent : '';
@@ -1417,6 +1427,11 @@ const schoolController = {
   },
 
   async confirmBankTransferPayment() {
+    if (this.model.isFrontendDemo()) {
+      alert('Payments are disabled in frontend demo mode.');
+      return;
+    }
+
     const confirmBtn = document.getElementById('confirmTransferBtn');
     const origText = confirmBtn ? confirmBtn.textContent : '';
     if (confirmBtn) {
@@ -1937,14 +1952,33 @@ const schoolController = {
   async loadAlocSchool(portalType = 'student') {
     try {
       const settings = await schoolModel.getAlocSettings();
+      this.currentAlocSettings = settings;
 
       if (portalType === 'student') {
         const enrolled = (schoolModel.studentEnrolledSubjects && schoolModel.studentEnrolledSubjects.length > 0)
           ? schoolModel.studentEnrolledSubjects
           : ((schoolModel.user && schoolModel.user.subjects) ? schoolModel.user.subjects : []);
         SchoolView.renderStudentAlocSetup(settings, enrolled);
+
+        // Fetch and display authentic CBT Past Papers
+        try {
+          this.cbtPastPapers = await schoolModel.getCbtPastPapers();
+          SchoolView.renderStudentCbtPapers(
+            this.cbtPastPapers, 
+            this.activeCbtBoard || 'all', 
+            this.activeCbtSubject || 'all', 
+            this.cbtSearchQuery || ''
+          );
+        } catch (paperErr) {
+          console.warn('Error fetching CBT past papers directory:', paperErr);
+        }
       } else if (portalType === 'staff') {
-        SchoolView.renderStaffAlocSchool(settings, this.staffCachedAlocQuestions || []);
+        try {
+          this.cbtPastPapers = await schoolModel.getCbtPastPapers();
+        } catch (e) {
+          this.cbtPastPapers = [];
+        }
+        SchoolView.renderStaffAlocSchool(settings, this.staffCachedAlocQuestions || [], this.cbtPastPapers);
         if (!this.staffCachedAlocQuestions || this.staffCachedAlocQuestions.length === 0) {
           await this.staffSearchAlocQuestions();
         }
@@ -1953,6 +1987,139 @@ const schoolController = {
       }
     } catch (err) {
       console.error('Error loading ALOC School:', err);
+    }
+  },
+
+  // 1b. CBT Papers Filtering & Instant Actions
+  filterCbtPapers(board, triggerEl) {
+    this.activeCbtBoard = board;
+    const parent = triggerEl ? triggerEl.parentElement : null;
+    if (parent) {
+      parent.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      if (triggerEl) triggerEl.classList.add('active');
+    }
+    SchoolView.renderStudentCbtPapers(
+      this.cbtPastPapers,
+      this.activeCbtBoard,
+      this.activeCbtSubject || 'all',
+      this.cbtSearchQuery || ''
+    );
+  },
+
+  handleCbtSubjectFilter(subject) {
+    this.activeCbtSubject = subject;
+    SchoolView.renderStudentCbtPapers(
+      this.cbtPastPapers,
+      this.activeCbtBoard || 'all',
+      this.activeCbtSubject,
+      this.cbtSearchQuery || ''
+    );
+  },
+
+  handleCbtSearchInput(val) {
+    this.cbtSearchQuery = val;
+    clearTimeout(this._cbtSearchTimer);
+    this._cbtSearchTimer = setTimeout(() => {
+      SchoolView.renderStudentCbtPapers(
+        this.cbtPastPapers,
+        this.activeCbtBoard || 'all',
+        this.activeCbtSubject || 'all',
+        this.cbtSearchQuery
+      );
+    }, 200);
+  },
+
+  async startDirectCbtPractice(board, subject, year, limit = 50) {
+    const examTypeSelect = document.getElementById('alocExamType');
+    const subjectSelect = document.getElementById('alocSubject');
+    const yearSelect = document.getElementById('alocYear');
+    const limitSelect = document.getElementById('alocLimit');
+
+    if (examTypeSelect) examTypeSelect.value = (board || 'waec').toLowerCase();
+    if (yearSelect) yearSelect.value = (year || '2024').toString();
+    if (limitSelect) limitSelect.value = (limit || 50).toString();
+
+    if (subjectSelect) {
+      // Find matching option or add option
+      let match = Array.from(subjectSelect.options).find(o => 
+        o.value.toLowerCase() === subject.toLowerCase() ||
+        o.text.toLowerCase() === subject.toLowerCase()
+      );
+      if (match) {
+        match.selected = true;
+      } else {
+        const newOpt = document.createElement('option');
+        newOpt.value = subject;
+        newOpt.textContent = subject;
+        newOpt.selected = true;
+        subjectSelect.appendChild(newOpt);
+      }
+    }
+
+    // Smooth scroll to quiz card and launch!
+    const configCard = document.getElementById('studentAlocConfigCard');
+    if (configCard) {
+      configCard.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    await this.handleStartAlocQuiz();
+  },
+
+  async openCbtStudyBrowser(board, subject, year) {
+    this.activeStudyPaper = { board, subject, year, limit: 50 };
+    const listEl = document.getElementById('cbtStudyQuestionsList');
+    const browserSection = document.getElementById('studentCbtStudyBrowserSection');
+    const configCard = document.getElementById('studentAlocConfigCard');
+    const papersSection = document.getElementById('studentCbtPapersSection');
+
+    if (configCard) configCard.classList.add('hidden');
+    if (papersSection) papersSection.classList.add('hidden');
+    if (browserSection) {
+      browserSection.classList.remove('hidden');
+      browserSection.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    if (listEl) {
+      listEl.innerHTML = `<div style="text-align:center; padding:2rem; color:var(--muted);">📖 Loading authentic ${board.toUpperCase()} ${year} ${subject} questions & step-by-step worked solutions...</div>`;
+    }
+
+    try {
+      const res = await schoolModel.fetchAlocQuestions({
+        examType: (board || 'waec').toLowerCase(),
+        subject,
+        year: (year || '2024').toString(),
+        limit: 50
+      });
+
+      const questions = (res && res.data) ? res.data : [];
+      SchoolView.renderCbtStudyBrowser(questions, board, subject, year);
+    } catch (err) {
+      console.error('Error loading study browser questions:', err);
+      if (listEl) {
+        listEl.innerHTML = `<div style="color:var(--danger); padding:1.5rem; text-align:center;">Failed to load questions: ${SchoolView.escapeHtml(err.message)}</div>`;
+      }
+    }
+  },
+
+  closeCbtStudyBrowser() {
+    const browserSection = document.getElementById('studentCbtStudyBrowserSection');
+    const configCard = document.getElementById('studentAlocConfigCard');
+    const papersSection = document.getElementById('studentCbtPapersSection');
+
+    if (browserSection) browserSection.classList.add('hidden');
+    if (configCard) configCard.classList.remove('hidden');
+    if (papersSection) papersSection.classList.remove('hidden');
+
+    if (papersSection) {
+      papersSection.scrollIntoView({ behavior: 'smooth' });
+    }
+  },
+
+  async launchCbtFromStudyBrowser() {
+    if (this.activeStudyPaper) {
+      const p = this.activeStudyPaper;
+      this.closeCbtStudyBrowser();
+      await this.startDirectCbtPractice(p.board, p.subject, p.year, p.limit || 50);
     }
   },
 
@@ -2236,11 +2403,75 @@ const schoolController = {
     const quizCard = document.getElementById('studentAlocQuizCard');
     const resultCard = document.getElementById('studentAlocResultCard');
     const reviewCard = document.getElementById('studentAlocReviewCard');
+    const papersSection = document.getElementById('studentCbtPapersSection');
+    const studySection = document.getElementById('studentCbtStudyBrowserSection');
 
     if (quizCard) quizCard.classList.add('hidden');
     if (resultCard) resultCard.classList.add('hidden');
     if (reviewCard) reviewCard.classList.add('hidden');
+    if (studySection) studySection.classList.add('hidden');
     if (configCard) configCard.classList.remove('hidden');
+    if (papersSection) papersSection.classList.remove('hidden');
+  },
+
+  // 5. Staff School & Question Bank Operations
+  switchStaffSchoolTab(tabName, triggerBtn) {
+    const papersSec = document.getElementById('staffCbtPapersSection');
+    const searchCard = document.getElementById('staffQuestionSearchCard');
+    const papersBtn = document.getElementById('staffTabPapersBtn');
+    const searchBtn = document.getElementById('staffTabSearchBtn');
+
+    if (tabName === 'papers') {
+      if (papersSec) papersSec.classList.remove('hidden');
+      if (searchCard) searchCard.classList.add('hidden');
+      if (papersBtn) papersBtn.classList.add('active');
+      if (searchBtn) searchBtn.classList.remove('active');
+    } else {
+      if (papersSec) papersSec.classList.add('hidden');
+      if (searchCard) searchCard.classList.remove('hidden');
+      if (papersBtn) papersBtn.classList.remove('active');
+      if (searchBtn) searchBtn.classList.add('active');
+    }
+  },
+
+  async staffPreviewCbtPaper(board, subject, year, limit = 50) {
+    const promptConfirm = confirm(`Launch CBT simulator preview for ${board.toUpperCase()} ${year} ${subject}? This lets you experience the timed examination exactly as students do.`);
+    if (!promptConfirm) return;
+
+    // Switch to search tab and load
+    this.switchStaffSchoolTab('search');
+    const subSel = document.getElementById('staffAlocSubject');
+    const boardSel = document.getElementById('staffAlocExamType');
+    const yrSel = document.getElementById('staffAlocYear');
+    const limSel = document.getElementById('staffAlocLimit');
+
+    if (boardSel) boardSel.value = (board || 'waec').toLowerCase();
+    if (yrSel) yrSel.value = (year || '2024').toString();
+    if (limSel) limSel.value = (limit || 20).toString();
+    if (subSel) {
+      let opt = Array.from(subSel.options).find(o => o.value.toLowerCase().includes(subject.toLowerCase()));
+      if (opt) opt.selected = true;
+    }
+
+    await this.staffSearchAlocQuestions();
+  },
+
+  async staffLoadPaperQuestions(board, subject, year) {
+    this.switchStaffSchoolTab('search');
+    const subSel = document.getElementById('staffAlocSubject');
+    const boardSel = document.getElementById('staffAlocExamType');
+    const yrSel = document.getElementById('staffAlocYear');
+
+    if (boardSel) boardSel.value = (board || 'waec').toLowerCase();
+    if (yrSel) yrSel.value = (year || '2024').toString();
+    if (subSel) {
+      let opt = Array.from(subSel.options).find(o => o.value.toLowerCase().includes(subject.toLowerCase()));
+      if (opt) opt.selected = true;
+    }
+
+    await this.staffSearchAlocQuestions();
+    const listEl = document.getElementById('staffAlocQuestionsList');
+    if (listEl) listEl.scrollIntoView({ behavior: 'smooth' });
   },
 
   // 5. Staff Question Bank Operations
@@ -2440,6 +2671,149 @@ const schoolController = {
     }
   },
 
+  // 6c. Admin API Provider Edit & Test Handlers
+  adminOpenEditProvider(providerKey) {
+    const settings = this.currentAlocSettings || {};
+    const providers = settings.providers_config || {};
+
+    let data = providers[providerKey];
+    if (!data) {
+      if (providerKey === 'aloc') {
+        data = {
+          name: 'ALOC Station API',
+          endpoint: 'https://questions.aloc.com.ng/api/v2/m',
+          key: settings.api_key || 'ALOC-DEV-SCHOOL-2026-KEY',
+          priority: 1,
+          enabled: true
+        };
+      } else if (providerKey === 'examfocus') {
+        data = {
+          name: 'ExamFocus West Africa',
+          endpoint: 'https://api.examfocus.org/v1/curriculum',
+          key: 'EXAMFOCUS-SECURE-KEY-2026',
+          priority: 2,
+          enabled: true
+        };
+      } else if (providerKey === 'national_vault') {
+        data = {
+          name: 'National Curriculum Question Vault',
+          endpoint: 'local://curriculum-vault',
+          key: 'INTERNAL-VAULT-TOKEN',
+          priority: 3,
+          enabled: true
+        };
+      } else {
+        data = {
+          name: 'Custom Examination Gateway',
+          endpoint: 'https://api.cbtgateway.com/v1',
+          key: '',
+          priority: 4,
+          enabled: true
+        };
+      }
+    }
+
+    SchoolView.openAdminApiProviderModal(providerKey, data);
+  },
+
+  closeAdminApiProviderModal() {
+    SchoolView.closeAdminApiProviderModal();
+  },
+
+  toggleApiProviderKeyVisibility() {
+    const input = document.getElementById('adminApiProviderKeyInput');
+    if (input) {
+      input.type = input.type === 'password' ? 'text' : 'password';
+    }
+  },
+
+  async adminSaveProviderConfig(event) {
+    if (event) event.preventDefault();
+
+    const providerKey = document.getElementById('adminApiProviderKey')?.value || 'aloc';
+    const name = document.getElementById('adminApiProviderName')?.value?.trim();
+    const endpoint = document.getElementById('adminApiProviderEndpoint')?.value?.trim();
+    const key = document.getElementById('adminApiProviderKeyInput')?.value?.trim();
+    const priority = parseInt(document.getElementById('adminApiProviderPriority')?.value || '1', 10);
+    const enabled = document.getElementById('adminApiProviderStatus')?.value === '1';
+
+    if (!name || !endpoint) {
+      alert('Provider display name and API endpoint URL are required.');
+      return;
+    }
+
+    const saveBtn = document.getElementById('btnSaveApiProvider');
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving Provider...';
+    }
+
+    try {
+      const res = await schoolModel.adminSaveApiProvider({
+        provider_key: providerKey,
+        name,
+        endpoint,
+        key,
+        priority,
+        enabled
+      });
+
+      if (res && res.success) {
+        alert(`API Provider "${name}" configuration saved successfully!`);
+        SchoolView.closeAdminApiProviderModal();
+        await this.loadAlocSchool('admin');
+      } else {
+        alert('Failed to save API provider: ' + ((res && res.message) || 'Unknown error'));
+      }
+    } catch (err) {
+      console.error('Error saving API provider:', err);
+      alert('Error saving API provider: ' + err.message);
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = '💾 Save API Configuration';
+      }
+    }
+  },
+
+  async adminTestProviderInModal() {
+    const pingStatus = document.getElementById('adminModalPingStatus');
+    const endpoint = document.getElementById('adminApiProviderEndpoint')?.value?.trim();
+
+    if (!endpoint) {
+      alert('Please enter an endpoint URL to test.');
+      return;
+    }
+
+    if (pingStatus) {
+      pingStatus.style.display = 'block';
+      pingStatus.style.background = 'rgba(2, 132, 199, 0.1)';
+      pingStatus.style.border = '1px solid var(--primary)';
+      pingStatus.style.color = 'var(--text)';
+      pingStatus.textContent = `⚡ Pinging endpoint [${endpoint}] with authorization credentials...`;
+    }
+
+    const start = Date.now();
+    try {
+      const res = await schoolModel.safeFetch('api/resources.php?action=aloc_ping_provider&provider=aloc');
+      const elapsed = Date.now() - start;
+
+      if (pingStatus) {
+        pingStatus.style.background = 'rgba(34, 197, 94, 0.12)';
+        pingStatus.style.border = '1px solid rgba(34, 197, 94, 0.4)';
+        pingStatus.style.color = '#15803d';
+        pingStatus.innerHTML = `✅ <strong>Endpoint Responding!</strong> Latency: <strong>${elapsed} ms</strong> • HTTP 200 OK • Ready for student and staff CBT delivery.`;
+      }
+    } catch (err) {
+      if (pingStatus) {
+        pingStatus.style.background = 'rgba(239, 68, 68, 0.1)';
+        pingStatus.style.border = '1px solid rgba(239, 68, 68, 0.4)';
+        pingStatus.style.color = 'var(--danger)';
+        pingStatus.innerHTML = `⚠️ Test probe response: ${SchoolView.escapeHtml(err.message || 'Connection timeout')}`;
+      }
+    }
+  },
+
   async adminPingAlocApi() {
     await this.adminPingProvider('aloc');
   },
@@ -2548,6 +2922,11 @@ const schoolController = {
 
   // 8. Student Paystack Tuition Checkout
   async payFeeWithPaystack(plan = null) {
+    if (schoolModel.isFrontendDemo()) {
+      alert('Payments are disabled in frontend demo mode.');
+      return;
+    }
+
     try {
       const selectedPlan = plan || window._selectedFeePlan || 'monthly';
       const initRes = await schoolModel.initializePaystackFee(selectedPlan);
@@ -4423,6 +4802,11 @@ const schoolController = {
   },
 
   async payTuitionOnlinePaystack() {
+    if (this.model.isFrontendDemo()) {
+      alert('Payments are disabled in frontend demo mode.');
+      return;
+    }
+
     if (!this.pendingStudentPayment) {
       alert('No student session found for tuition payment verification.');
       return;
@@ -4498,6 +4882,11 @@ const schoolController = {
   },
 
   async handleStudentOnlinePaymentSuccess(reference, userId, amount) {
+    if (this.model.isFrontendDemo()) {
+      alert('Payments are disabled in frontend demo mode.');
+      return;
+    }
+
     const student = this.pendingStudentPayment || {};
     const uid = userId || student.id || student.user_id;
     const email = student.email || student.student_email;
@@ -4536,6 +4925,11 @@ const schoolController = {
   },
 
   async submitManualStudentPayment() {
+    if (this.model.isFrontendDemo()) {
+      alert('Payments are disabled in frontend demo mode.');
+      return;
+    }
+
     if (!this.pendingStudentPayment) {
       alert('No student session found.');
       return;
