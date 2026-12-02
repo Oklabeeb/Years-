@@ -142,6 +142,50 @@ document.addEventListener('scroll', event => {
 }, { capture: true, passive: true });
 window.updatePortalScrollbar();
 
+// Lightweight GPU-accelerated pointer tracker (guarantees visible cursor & hover feedback even on Windows DirectComposition overlay GPUs)
+(function initPortalCursorTracker() {
+  let tracker = null;
+  let rafId = 0;
+  let lastX = -100;
+  let lastY = -100;
+  let isInteractive = false;
+
+  function ensureTracker() {
+    if (!tracker && document.body) {
+      tracker = document.createElement('div');
+      tracker.id = 'portalCursorTracker';
+      tracker.className = 'portal-cursor-tracker';
+      tracker.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(tracker);
+    }
+    return tracker;
+  }
+
+  function renderPointer() {
+    rafId = 0;
+    const el = ensureTracker();
+    if (!el) return;
+    el.style.transform = `translate3d(${lastX}px, ${lastY}px, 0)`;
+    el.classList.add('is-visible');
+    el.classList.toggle('is-interactive', isInteractive);
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    const target = e.target instanceof Element ? e.target : null;
+    isInteractive = !!(target && target.closest('a, button, select, input, textarea, label, [role="button"], .role-choice, .feature-hub-card, .ai-tutor-card, .ws-dropdown-link, .wa-contact-tile'));
+    if (!rafId) {
+      rafId = window.requestAnimationFrame(renderPointer);
+    }
+  }, { passive: true });
+
+  document.addEventListener('mouseleave', () => {
+    if (tracker) tracker.classList.remove('is-visible');
+  }, { passive: true });
+})();
+
 // MASTER CURRICULUM SUBJECTS (Categorized & Verified)
 window.ALL_CURRICULUM_SUBJECTS = [
   // Core Compulsory

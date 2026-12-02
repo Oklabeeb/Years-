@@ -294,43 +294,43 @@
 
 html {
   color-scheme: light;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-  scrollbar-width: thin;
+  cursor: default;
 }
 
 [data-theme="dark"] { color-scheme: dark; }
 
-* {
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-  scrollbar-width: thin;
+@supports not selector(::-webkit-scrollbar) {
+  html {
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    scrollbar-width: thin;
+  }
 }
 
-*::-webkit-scrollbar {
+::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 
-*::-webkit-scrollbar-track {
+::-webkit-scrollbar-track {
   border-radius: 999px;
   background: var(--scrollbar-track);
 }
 
-*::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb {
   border: 2px solid var(--scrollbar-track);
   border-radius: 999px;
   background-color: var(--scrollbar-thumb);
-  transition: background-color .18s ease;
 }
 
-*::-webkit-scrollbar-thumb:hover { filter: brightness(1.15); }
+::-webkit-scrollbar-thumb:hover { filter: brightness(1.15); }
 
 body {
   color: var(--text);
+  cursor: default;
   background:
     radial-gradient(ellipse at 10% 5%, rgba(22, 95, 82, .08), transparent 32rem),
     radial-gradient(ellipse at 90% 18%, rgba(32, 88, 164, .08), transparent 28rem),
     linear-gradient(135deg, var(--grad-bg-1, #e4f5ef) 0%, var(--grad-bg-2, #eaf2fb) 50%, var(--grad-bg-3, #fdf3e7) 100%);
-  background-attachment: fixed;
   font-family: "Plus Jakarta Sans", "Aptos", "Segoe UI", system-ui, -apple-system, sans-serif;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
@@ -341,7 +341,77 @@ body[data-theme="dark"] {
     radial-gradient(ellipse at 10% 5%, rgba(94, 234, 212, .11), transparent 32rem),
     radial-gradient(ellipse at 90% 20%, rgba(96, 165, 250, .11), transparent 28rem),
     linear-gradient(135deg, var(--grad-bg-1, #0b191d) 0%, var(--grad-bg-2, #10202e) 50%, var(--grad-bg-3, #181a2b) 100%);
-  background-attachment: fixed;
+}
+
+a,
+button,
+select,
+summary,
+label[for],
+[role="button"],
+.role-choice,
+.feature-hub-card,
+.ai-tutor-card,
+.ws-dropdown-link,
+.wa-contact-tile {
+  cursor: pointer !important;
+}
+
+input:not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]),
+textarea {
+  cursor: text !important;
+}
+
+/* Visible GPU-composited pointer follower so cursor position & hover state are always visible */
+.portal-cursor-tracker {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  margin-top: -11px;
+  border-radius: 999px;
+  border: 2px solid var(--primary, #0f6856);
+  background: radial-gradient(circle, rgba(52, 245, 197, .42) 0%, rgba(96, 213, 255, .15) 65%, transparent 100%);
+  box-shadow: 0 0 10px rgba(52, 245, 197, .35);
+  pointer-events: none !important;
+  z-index: 2147483646 !important;
+  opacity: 0;
+  will-change: transform;
+  transition: width .15s ease, height .15s ease, margin .15s ease, opacity .15s ease, border-color .15s ease;
+}
+
+.portal-cursor-tracker::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: #ffd166;
+  box-shadow: 0 0 4px rgba(0, 0, 0, .55);
+}
+
+.portal-cursor-tracker.is-visible {
+  opacity: 1;
+}
+
+.portal-cursor-tracker.is-interactive {
+  width: 32px;
+  height: 32px;
+  margin-left: -16px;
+  margin-top: -16px;
+  border-color: #ffd166;
+  background: radial-gradient(circle, rgba(255, 209, 102, .28) 0%, rgba(52, 245, 197, .12) 70%, transparent 100%);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .portal-cursor-tracker {
+    display: none !important;
+  }
 }
 
 h1, h2, .logo, .welcome-letter, .welcome-brand, .welcome-number {
@@ -483,8 +553,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .welcome-screen.is-dismissed { overflow: hidden; }
 
-html:has(#loginScreen:not(.hidden)),
-body:has(#loginScreen:not(.hidden)) {
+body[data-active-portal="auth"]:has(#loginScreen:not(.hidden)) {
   overflow: hidden;
 }
 

@@ -40,8 +40,41 @@ const NigerianAISchool = {
     practiceSubmitted: null,
     confusionStreak: 0,
     recognition: null,
-    costStudentsSim: 50
+    costStudentsSim: 50,
+    isFullscreenStudio: true,
+    chatDrawerOpen: false,
+    handsFreeMode: true,
+    audioUnlocked: false,
+    liveCaptionText: '',
+    liveCaptionRole: 'tutor',
+    voiceStatusText: 'Tap "Start Interactive Voice Lesson" or "Speak to Tutor" to enable two-way audio-visual tutoring.',
+    voiceStatusTone: 'info',
+    whiteboardTool: 'pen',
+    whiteboardColor: '#fde047',
+    whiteboardLineWidth: 3.5,
+    whiteboardStrokesByTopic: {},
+    showObjectivesOverlay: false
   },
+
+  _voices: [],
+  _activeUtterances: [],
+  _speechRunId: 0,
+  _speechWatchdog: null,
+  _cadenceTimer: null,
+  _speechKeepAlive: null,
+  _handsFreeTimer: null,
+  _visualizerRaf: 0,
+  _audioCtx: null,
+  _micStream: null,
+  _micAnalyser: null,
+  _micData: null,
+  _sttLocaleIndex: 0,
+  _speakEnergy: 0,
+  _lastBoundaryAt: 0,
+  _globalKeybound: false,
+  _pageObserverBound: false,
+  _wbDrawing: null,
+  _wbResizeBound: false,
 
   resolveTutorImage(relPath) {
     if (!relPath) return '';
@@ -455,143 +488,680 @@ const NigerianAISchool = {
   },
 
   /* ------------------------------------------------------------------------
-     3. VOICE ENGINE (BROWSER STT + NIGERIAN ENGLISH CADENCE TTS + BARGE-IN)
+     3. VOICE ENGINE (AUDIO-VISUAL TTS + MIC ANALYSER + FALLBACK STT)
      ------------------------------------------------------------------------ */
-  speakTutorText(rawText) {
-    if (this.state.speakerMuted || typeof window.speechSynthesis === 'undefined') return;
+  initVoiceEngine() {
+    if (typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined') {
+      const loadVoices = () => {
+        try {
+          const list = window.speechSynthesis.getVoices() || [];
+          if (list.length > 0) this._voices = list;
+        } catch (e) {}
+      };
+      loadVoices();
+      if (!this._voicesListenerBound) {
+        this._voicesListenerBound = true;
+        if (typeof window.speechSynthesis.addEventListener === 'function') {
+          window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
+        } else {
+          window.speechSynthesis.onvoiceschanged = loadVoices;
+        }
+      }
+    }
 
+    if (typeof document !== 'undefined' && !this._globalKeybound) {
+      this._globalKeybound = true;
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && this.state.studentSubTab === 'classroom' && this.state.isFullscreenStudio) {
+          if (this.state.chatDrawerOpen) {
+            this.toggleChatDrawer(false);
+          } else {
+            this.toggleFullscreenStudio(false);
+          }
+        }
+      });
+      if (typeof window !== 'undefined') {
+        window.addEventListener('beforeunload', () => this.exitClassroomMedia());
+      }
+    }
+
+    if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined' && !this._pageObserverBound) {
+      const pageEl = document.getElementById('page-ai-classroom');
+      if (pageEl) {
+        this._pageObserverBound = true;
+        const obs = new MutationObserver(() => {
+          if (pageEl.classList.contains('hidden')) {
+            document.body.classList.remove('ai-studio-fullscreen-open');
+            this.exitClassroomMedia();
+          }
+        });
+        obs.observe(pageEl, { attributes: true, attributeFilter: ['class'] });
+      }
+    }
+  },
+
+  unlockAudioEngine(playChime = false) {
+    this.state.audioUnlocked = true;
+    try {
+      const AudioCtx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+      if (AudioCtx) {
+        if (!this._audioCtx || this._audioCtx.state === 'closed') {
+          this._audioCtx = new AudioCtx();
+        }
+        if (this._audioCtx.state === 'suspended') {
+          this._audioCtx.resume().catch(() => {});
+        }
+        if (playChime && !this.state.speakerMuted && this._audioCtx.state !== 'closed') {
+          const now = this._audioCtx.currentTime;
+          const osc = this._audioCtx.createOscillator();
+          const gain = this._audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.exponentialRampToValueAtTime(659.25, now + 0.09);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(0.045, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+          osc.connect(gain);
+          gain.connect(this._audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        }
+      }
+    } catch (e) {}
+
+    if (typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined') {
+      try {
+        if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+      } catch (e) {}
+    }
+
+    const cta = document.getElementById('aiStartVoiceCta');
+    if (cta) cta.classList.add('is-hidden');
+  },
+
+  _pickBestVoice(tutor) {
+    let voices = [];
+    if (typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined') {
+      try {
+        voices = window.speechSynthesis.getVoices() || [];
+      } catch (e) {}
+    }
+    if (!voices.length && Array.isArray(this._voices)) voices = this._voices;
+    if (!voices.length) return null;
+
+    const isFemale = !tutor || tutor.gender !== 'male';
+    const femaleRe = /female|woman|sonia|libby|hazel|zira|samantha|victoria|serena|ezinne|zinzi|ava|aria|jenny|natasha|susan|kate/i;
+    const maleRe = /male|man|ryan|george|david|mark|daniel|alex|abeo|chilemba|christopher|guy|brian|arthur/i;
+    const genderRe = isFemale ? femaleRe : maleRe;
+
+    return voices.find(v => /en[-_]NG/i.test(v.lang) && genderRe.test(v.name))
+      || voices.find(v => /en[-_]NG/i.test(v.lang))
+      || voices.find(v => /nigeria|abeo|ezinne/i.test(v.name))
+      || voices.find(v => /en[-_](GH|KE|ZA|GB)/i.test(v.lang) && genderRe.test(v.name))
+      || voices.find(v => /en[-_](GH|KE|ZA|GB)/i.test(v.lang))
+      || voices.find(v => /en[-_]US/i.test(v.lang) && genderRe.test(v.name))
+      || voices.find(v => /^en/i.test(v.lang) && genderRe.test(v.name))
+      || voices.find(v => /^en/i.test(v.lang))
+      || voices[0];
+  },
+
+  _chunkSpeechText(rawText) {
     const clean = String(rawText || '')
       .replace(/\*\*(.+?)\*\*/g, '$1')
       .replace(/\*(.+?)\*/g, '$1')
       .replace(/`([^`]+)`/g, '$1')
-      .replace(/[🌟🎉✓•]/g, '')
+      .replace(/[🌟🎉✓•🤖🎙️🗣️✨📐💡🎯🧑‍🏫📷🔊🔇✋🔁📝📈👩🏾‍🏫]/g, ' ')
+      .replace(/\s+/g, ' ')
       .trim();
 
-    if (!clean) return;
+    if (!clean) return [];
 
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(clean);
-      const tutor = this.getDefaultTutors().find(t => t.id === this.state.selectedTutorId) || this.getDefaultTutors()[0];
-      const voices = window.speechSynthesis.getVoices() || [];
+    const sentences = clean.split(/(?<=[.!?])\s+|\n+/);
+    const chunks = [];
+    for (const s of sentences) {
+      const part = s.trim();
+      if (!part) continue;
+      if (part.length <= 155) {
+        chunks.push(part);
+      } else {
+        const words = part.split(/\s+/);
+        let cur = '';
+        for (const w of words) {
+          if (cur && (cur.length + 1 + w.length) > 155) {
+            chunks.push(cur.trim());
+            cur = w;
+          } else {
+            cur = cur ? `${cur} ${w}` : w;
+          }
+        }
+        if (cur.trim()) chunks.push(cur.trim());
+      }
+    }
+    return chunks.length ? chunks : [clean.slice(0, 155)];
+  },
 
-      // Prefer Nigerian English (en-NG), then West/East/South African or British clear English matching gender hint
-      const preferred = voices.find(v => /en[-_]NG/i.test(v.lang))
-        || voices.find(v => /nigeria|abeo|ezinne/i.test(v.name))
-        || voices.find(v => /en[-_](GH|KE|ZA|GB)/i.test(v.lang) && (tutor.gender === 'female' ? /female|sonia|libby|hazel|zinzi|ezinne/i.test(v.name) : /male|ryan|george|abeo|chilemba/i.test(v.name)))
-        || voices.find(v => /en[-_](GB|NG|GH|ZA)/i.test(v.lang))
-        || voices.find(v => /^en/i.test(v.lang));
+  _formatEquationForSpeech(eq) {
+    return String(eq || '')
+      .replace(/\^2/g, ' squared')
+      .replace(/\^3/g, ' cubed')
+      .replace(/=>|⇒|->/g, ' gives ')
+      .replace(/×/g, ' times ')
+      .replace(/÷/g, ' divided by ')
+      .replace(/\+/g, ' plus ')
+      .replace(/=/g, ' equals ');
+  },
 
-      if (preferred) utter.voice = preferred;
-      utter.lang = (preferred && preferred.lang) || 'en-NG';
-      utter.pitch = tutor.voice_pitch || 1.0;
-      utter.rate = tutor.voice_rate || 0.96;
-
-      utter.onstart = () => {
-        this.state.isSpeaking = true;
-        this._syncAvatarStageState('Speaking to you...');
-      };
-      utter.onend = () => {
-        this.state.isSpeaking = false;
-        this._syncAvatarStageState('Listening / Ready');
-      };
-      utter.onerror = () => {
-        this.state.isSpeaking = false;
-        this._syncAvatarStageState('Ready');
-      };
-
-      window.speechSynthesis.speak(utter);
-    } catch (e) {
-      this.state.isSpeaking = false;
+  _clearSpeechTimers() {
+    if (this._speechWatchdog) {
+      clearTimeout(this._speechWatchdog);
+      this._speechWatchdog = null;
+    }
+    if (this._cadenceTimer) {
+      clearTimeout(this._cadenceTimer);
+      this._cadenceTimer = null;
+    }
+    if (this._speechKeepAlive) {
+      clearInterval(this._speechKeepAlive);
+      this._speechKeepAlive = null;
+    }
+    if (this._handsFreeTimer) {
+      clearTimeout(this._handsFreeTimer);
+      this._handsFreeTimer = null;
     }
   },
 
-  interruptTutorSpeech() {
-    if (typeof window.speechSynthesis !== 'undefined') {
+  speakTutorText(rawText, options = {}) {
+    this.initVoiceEngine();
+    this._speechRunId += 1;
+    const runId = this._speechRunId;
+    this._clearSpeechTimers();
+    this._activeUtterances = [];
+
+    const chunks = this._chunkSpeechText(rawText);
+    if (!chunks.length) return;
+
+    const allowHandsFree = options.allowHandsFree !== false;
+
+    if (this.state.speakerMuted) {
+      this.state.isSpeaking = false;
+      this._updateLiveCaption(chunks[chunks.length - 1], 'tutor');
+      this._setVoiceStatus('Speaker is muted. Unmute to hear your AI tutor speak.', 'info');
+      this._syncAvatarStageState('Voice Muted');
+      return;
+    }
+
+    this.state.isSpeaking = true;
+    this._speakEnergy = 0.85;
+    this._updateLiveCaption(chunks[0], 'tutor');
+    this._syncAvatarStageState('🗣️ Speaking to you...');
+    this._startVisualizerLoop();
+
+    if (typeof window === 'undefined' || typeof window.speechSynthesis === 'undefined' || typeof window.SpeechSynthesisUtterance === 'undefined') {
+      this._setVoiceStatus('Browser speech synthesis is unavailable — showing live synchronized tutor captions.', 'info');
+      this._runVisualCadenceFallback(chunks, 0, runId, 'Showing live synchronized captions.', allowHandsFree);
+      return;
+    }
+
+    try {
       window.speechSynthesis.cancel();
+    } catch (e) {}
+
+    const tutor = this.getDefaultTutors().find(t => t.id === this.state.selectedTutorId) || this.getDefaultTutors()[0];
+    const preferredVoice = this._pickBestVoice(tutor);
+    const resolvedLang = (preferredVoice && preferredVoice.lang) ? preferredVoice.lang : 'en-GB';
+
+    let ttsStartedOnce = false;
+
+    const speakChunk = (idx) => {
+      if (runId !== this._speechRunId || this.state.speakerMuted) return;
+      if (idx >= chunks.length) {
+        this._onTutorSpeechFinished(runId, allowHandsFree);
+        return;
+      }
+
+      const chunkText = chunks[idx];
+      this._updateLiveCaption(chunkText, 'tutor');
+
+      try {
+        const utter = new SpeechSynthesisUtterance(chunkText);
+        this._activeUtterances.push(utter);
+        if (preferredVoice) utter.voice = preferredVoice;
+        utter.lang = resolvedLang;
+        utter.pitch = tutor.voice_pitch || 1.0;
+        utter.rate = tutor.voice_rate || 0.96;
+
+        utter.onstart = () => {
+          if (runId !== this._speechRunId) return;
+          ttsStartedOnce = true;
+          if (this._speechWatchdog) {
+            clearTimeout(this._speechWatchdog);
+            this._speechWatchdog = null;
+          }
+          this.state.isSpeaking = true;
+          this.state.audioUnlocked = true;
+          this._speakEnergy = 1.0;
+          this._lastBoundaryAt = Date.now();
+          const cta = document.getElementById('aiStartVoiceCta');
+          if (cta) cta.classList.add('is-hidden');
+          this._setVoiceStatus(`🔊 ${tutor.name} is speaking (${preferredVoice ? preferredVoice.name.split(' ')[0] : resolvedLang})...`, 'speaking');
+          this._syncAvatarStageState('🗣️ Speaking to you...');
+        };
+
+        utter.onboundary = (ev) => {
+          if (runId !== this._speechRunId) return;
+          this._speakEnergy = 1.0;
+          this._lastBoundaryAt = Date.now();
+          if (ev && typeof ev.charIndex === 'number') {
+            this._updateLiveCaption(chunkText, 'tutor', ev.charIndex);
+          }
+        };
+
+        utter.onend = () => {
+          if (runId !== this._speechRunId) return;
+          const pos = this._activeUtterances.indexOf(utter);
+          if (pos >= 0) this._activeUtterances.splice(pos, 1);
+          speakChunk(idx + 1);
+        };
+
+        utter.onerror = (err) => {
+          if (runId !== this._speechRunId) return;
+          const code = err && err.error ? String(err.error) : '';
+          if (code === 'canceled' || code === 'interrupted') return;
+          this._runVisualCadenceFallback(chunks, idx, runId, 'Voice output switched to visual captions mode.', allowHandsFree);
+        };
+
+        window.speechSynthesis.speak(utter);
+      } catch (e) {
+        this._runVisualCadenceFallback(chunks, idx, runId, 'Voice output switched to visual captions mode.', allowHandsFree);
+      }
+    };
+
+    // Delay slightly after cancel() to avoid Chromium's synchronous cancel-kills-speak bug
+    setTimeout(() => {
+      if (runId !== this._speechRunId || this.state.speakerMuted) return;
+      speakChunk(0);
+
+      // Watchdog: if Chromium blocks autoplay or OS has no voices installed, animate visual captions smoothly
+      this._speechWatchdog = setTimeout(() => {
+        if (runId !== this._speechRunId || ttsStartedOnce) return;
+        try {
+          if (window.speechSynthesis && window.speechSynthesis.speaking) {
+            ttsStartedOnce = true;
+            return;
+          }
+        } catch (e) {}
+        this._runVisualCadenceFallback(
+          chunks,
+          0,
+          runId,
+          'Tap "🔊 Start Interactive Voice Lesson" so your browser lets you hear the AI Tutor.',
+          false
+        );
+      }, 950);
+
+      // Keep-alive prevents Chromium from silently pausing long synthesis queues
+      this._speechKeepAlive = setInterval(() => {
+        if (runId !== this._speechRunId) {
+          clearInterval(this._speechKeepAlive);
+          this._speechKeepAlive = null;
+          return;
+        }
+        try {
+          if (window.speechSynthesis && window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+        } catch (e) {}
+      }, 4500);
+    }, 65);
+  },
+
+  _runVisualCadenceFallback(chunks, startIdx, runId, statusReason, allowHandsFree = true) {
+    if (runId !== this._speechRunId) return;
+    if (this._speechWatchdog) {
+      clearTimeout(this._speechWatchdog);
+      this._speechWatchdog = null;
+    }
+    if (this._speechKeepAlive) {
+      clearInterval(this._speechKeepAlive);
+      this._speechKeepAlive = null;
+    }
+    this._setVoiceStatus(statusReason, 'info');
+
+    const stepChunk = (idx) => {
+      if (runId !== this._speechRunId || this.state.speakerMuted) return;
+      if (idx >= chunks.length) {
+        this._onTutorSpeechFinished(runId, allowHandsFree);
+        return;
+      }
+      const txt = chunks[idx];
+      this.state.isSpeaking = true;
+      this._speakEnergy = 0.92;
+      this._updateLiveCaption(txt, 'tutor');
+      this._syncAvatarStageState('🗣️ Speaking (Captions Active)...');
+      const durationMs = Math.min(4800, Math.max(1700, txt.length * 48));
+      this._cadenceTimer = setTimeout(() => stepChunk(idx + 1), durationMs);
+    };
+
+    stepChunk(startIdx);
+  },
+
+  _onTutorSpeechFinished(runId, allowHandsFree = true) {
+    if (runId !== this._speechRunId) return;
+    this._clearSpeechTimers();
+    this._activeUtterances = [];
+    this.state.isSpeaking = false;
+    this._syncAvatarStageState('✨ Ready — Your Turn!');
+
+    const hasRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (
+      allowHandsFree &&
+      this.state.handsFreeMode &&
+      this.state.audioUnlocked &&
+      !this.state.speakerMuted &&
+      this.state.studentSubTab === 'classroom' &&
+      hasRec &&
+      !this.state.isListening
+    ) {
+      this._setVoiceStatus('🎙️ Hands-Free active: Listening for your voice in a moment...', 'listening');
+      this._handsFreeTimer = setTimeout(() => {
+        if (runId === this._speechRunId && !this.state.isSpeaking && !this.state.isListening && this.state.studentSubTab === 'classroom') {
+          this.toggleVoiceListening(true);
+        }
+      }, 650);
+    } else {
+      this._setVoiceStatus('Tap "🎙️ Speak to Tutor" or type below to respond.', 'info');
+    }
+  },
+
+  startVoiceLessonNow() {
+    this.unlockAudioEngine(true);
+    const lastTutorMsg = [...this.state.messages].reverse().find(m => m.role === 'tutor');
+    if (lastTutorMsg) {
+      this.speakTutorText(lastTutorMsg.text, { allowHandsFree: false });
+    } else {
+      this.startNewLessonSession(true);
+    }
+  },
+
+  speakCurrentWhiteboardStep() {
+    this.unlockAudioEngine(false);
+    const activeModule = this.getCurriculumModules().find(m => m.id === this.state.selectedTopicId) || this.getCurriculumModules()[0];
+    const wb = this.state.currentWhiteboard || (activeModule.whiteboard_steps && activeModule.whiteboard_steps[0]);
+    if (!wb) return;
+    const spoken = `${wb.title}. ${this._formatEquationForSpeech(wb.equation)}. ${wb.note || ''}`;
+    this.speakTutorText(spoken, { allowHandsFree: false });
+  },
+
+  interruptTutorSpeech() {
+    this._speechRunId += 1;
+    this._clearSpeechTimers();
+    this._activeUtterances = [];
+    if (typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined') {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (e) {}
     }
     this.state.isSpeaking = false;
-    this._syncAvatarStageState('Paused — Go ahead, ask your question!');
+    this._syncAvatarStageState('Paused — Go ahead!');
+    this._setVoiceStatus('Tutor paused. Ask your question by voice or text.', 'info');
     const input = document.getElementById('aiStudentChatInput');
     if (input) input.focus();
   },
 
   toggleSpeakerMute() {
+    this.unlockAudioEngine(false);
     this.state.speakerMuted = !this.state.speakerMuted;
-    if (this.state.speakerMuted && typeof window.speechSynthesis !== 'undefined') {
-      window.speechSynthesis.cancel();
+    if (this.state.speakerMuted) {
+      this._speechRunId += 1;
+      this._clearSpeechTimers();
+      if (typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined') {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
       this.state.isSpeaking = false;
+      this._setVoiceStatus('Speaker muted. Captions and whiteboard remain active.', 'info');
+    } else {
+      this._setVoiceStatus('Tutor audio unmuted! Speaking latest lesson message...', 'speaking');
     }
     this.renderStudentHub();
+    if (!this.state.speakerMuted) {
+      const lastTutorMsg = [...this.state.messages].reverse().find(m => m.role === 'tutor');
+      if (lastTutorMsg) this.speakTutorText(lastTutorMsg.text, { allowHandsFree: false });
+    }
   },
 
-  toggleVoiceListening() {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  toggleHandsFreeMode() {
+    this.state.handsFreeMode = !this.state.handsFreeMode;
+    this._setVoiceStatus(
+      this.state.handsFreeMode
+        ? '🔁 Hands-Free Conversation ON: Mic will listen automatically after your tutor finishes speaking.'
+        : 'Hands-Free Conversation OFF: Tap "🎙️ Speak to Tutor" whenever you want to talk.',
+      'info'
+    );
+    const btn = document.getElementById('aiHandsFreeBtn');
+    if (btn) {
+      btn.classList.toggle('is-active', this.state.handsFreeMode);
+      btn.textContent = this.state.handsFreeMode ? '🔁 Hands-Free: On' : '🔁 Hands-Free: Off';
+    }
+  },
+
+  _setVoiceStatus(text, tone = 'info') {
+    this.state.voiceStatusText = text;
+    this.state.voiceStatusTone = tone;
+    const banner = document.getElementById('aiVoiceStatusBanner');
+    if (banner) {
+      banner.textContent = text;
+      banner.className = `ai-voice-status tone-${tone}`;
+    }
+  },
+
+  _updateLiveCaption(text, role = 'tutor', highlightCharIdx = -1) {
+    this.state.liveCaptionText = text || '';
+    this.state.liveCaptionRole = role;
+    const box = document.getElementById('aiLiveCaptionBar');
+    if (!box) return;
+    box.className = `ai-live-caption-bar role-${role}`;
+    const label = role === 'student' ? '🧑🏾‍🎓 You (Speaking)' : '🤖 Tutor Live Voice';
+    let bodyHtml = this.escapeHtml(text || 'Ready for live audio-visual lesson...');
+    if (role === 'tutor' && highlightCharIdx >= 0 && text && highlightCharIdx < text.length) {
+      const restStart = text.slice(highlightCharIdx);
+      const wordMatch = restStart.match(/^\S+/);
+      if (wordMatch) {
+        const end = highlightCharIdx + wordMatch[0].length;
+        bodyHtml = `${this.escapeHtml(text.slice(0, highlightCharIdx))}<mark class="ai-caption-word">${this.escapeHtml(text.slice(highlightCharIdx, end))}</mark>${this.escapeHtml(text.slice(end))}`;
+      }
+    }
+    box.innerHTML = `<span class="ai-caption-speaker">${label}:</span> <span class="ai-caption-text">${bodyHtml}</span>`;
+  },
+
+  async _startMicAnalyser() {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return { ok: true, hasAnalyser: false };
+    }
+    try {
+      this._stopMicAnalyser();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      this._micStream = stream;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        if (!this._audioCtx || this._audioCtx.state === 'closed') {
+          this._audioCtx = new AudioCtx();
+        }
+        if (this._audioCtx.state === 'suspended') {
+          await this._audioCtx.resume().catch(() => {});
+        }
+        const source = this._audioCtx.createMediaStreamSource(stream);
+        const analyser = this._audioCtx.createAnalyser();
+        analyser.fftSize = 128;
+        analyser.smoothingTimeConstant = 0.78;
+        source.connect(analyser);
+        this._micAnalyser = analyser;
+        this._micData = new Uint8Array(analyser.frequencyBinCount);
+      }
+      return { ok: true, hasAnalyser: !!this._micAnalyser };
+    } catch (err) {
+      const name = err && err.name ? err.name : '';
+      return { ok: false, errorName: name };
+    }
+  },
+
+  _stopMicAnalyser() {
+    if (this._micStream) {
+      try {
+        this._micStream.getTracks().forEach(t => t.stop());
+      } catch (e) {}
+      this._micStream = null;
+    }
+    this._micAnalyser = null;
+    this._micData = null;
+    const fill = document.getElementById('aiMicLevelFill');
+    if (fill) fill.style.width = '0%';
+  },
+
+  async toggleVoiceListening(isAutoHandsFree = false) {
+    this.initVoiceEngine();
+    if (!isAutoHandsFree) this.unlockAudioEngine(false);
+
+    const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
     if (!SpeechRec) {
-      alert('Your current browser does not expose Web Speech Microphone recognition (try Chrome or Edge). You can type your question below while hearing the AI Tutor speak!');
+      this._setVoiceStatus('Voice microphone recognition requires Chrome or Edge over HTTPS/localhost. Type your question below — your tutor will still speak aloud!', 'error');
+      this.state.handsFreeMode = false;
       return;
     }
 
     if (this.state.isListening && this.state.recognition) {
-      this.state.recognition.stop();
+      try {
+        this.state.recognition.stop();
+      } catch (e) {}
       this.state.isListening = false;
-      this._syncAvatarStageState('Ready');
+      this._stopMicAnalyser();
+      this._resetMicButtonUI();
+      this._syncAvatarStageState('Processing your voice...');
       return;
     }
 
-    // Interrupt tutor speech immediately when student presses mic (natural barge-in!)
-    if (typeof window.speechSynthesis !== 'undefined') {
-      window.speechSynthesis.cancel();
-      this.state.isSpeaking = false;
+    // Natural barge-in: silence tutor immediately when student speaks
+    this._speechRunId += 1;
+    this._clearSpeechTimers();
+    if (typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined') {
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+    }
+    this.state.isSpeaking = false;
+
+    this._setVoiceStatus('Requesting microphone access...', 'listening');
+    const micCheck = await this._startMicAnalyser();
+    if (!micCheck.ok) {
+      this.state.handsFreeMode = false;
+      const errMap = {
+        NotAllowedError: 'Microphone permission was blocked. Please allow mic access in your browser address bar, then click "🎙️ Speak to Tutor".',
+        NotFoundError: 'No microphone was found on this device. Connect a mic or type your question below.',
+        NotReadableError: 'Microphone is busy in another app. Close other mic apps and retry.'
+      };
+      this._setVoiceStatus(errMap[micCheck.errorName] || 'Could not access microphone. Check browser mic permissions and try again.', 'error');
+      this._syncAvatarStageState('Mic Unavailable');
+      this._resetMicButtonUI();
+      return;
     }
 
+    this._launchSpeechRecognition(['en-NG', 'en-GB', 'en-US'], this._sttLocaleIndex || 0, isAutoHandsFree);
+  },
+
+  _launchSpeechRecognition(locales, localeIdx, isAutoHandsFree = false) {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) return;
+
+    const locale = locales[localeIdx] || 'en-US';
     const rec = new SpeechRec();
     this.state.recognition = rec;
-    rec.lang = 'en-NG';
+    rec.lang = locale;
     rec.interimResults = true;
+    rec.continuous = false;
     rec.maxAlternatives = 1;
+
+    let finalTranscript = '';
+    let latestTranscript = '';
+    let retryingNextLocale = false;
 
     rec.onstart = () => {
       this.state.isListening = true;
-      this._syncAvatarStageState('🎙️ Listening to your voice...');
+      this._startVisualizerLoop();
+      this._syncAvatarStageState('🎙️ Listening to you...');
+      this._setVoiceStatus(`🎙️ Tutor is listening (${locale}) — speak clearly into your microphone...`, 'listening');
+      this._updateLiveCaption('Listening... go ahead and speak!', 'student');
       const micBtn = document.getElementById('aiMicToggleBtn');
       if (micBtn) {
         micBtn.classList.add('recording');
-        micBtn.innerHTML = '⏹️ Stop Listening (Send)';
+        micBtn.innerHTML = '⏹️ Done Speaking (Send)';
       }
     };
 
-    let finalTranscript = '';
     rec.onresult = (event) => {
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        const txt = event.results[i][0].transcript;
+        const txt = event.results[i][0] ? event.results[i][0].transcript : '';
         if (event.results[i].isFinal) finalTranscript += txt + ' ';
         else interim += txt;
       }
+      latestTranscript = (finalTranscript + interim).trim();
+      this._updateLiveCaption(latestTranscript || 'Listening...', 'student');
       const input = document.getElementById('aiStudentChatInput');
-      if (input) input.value = (finalTranscript + interim).trim();
+      if (input) input.value = latestTranscript;
     };
 
-    rec.onerror = () => {
+    rec.onerror = (event) => {
+      const code = event && event.error ? String(event.error) : 'unknown';
+      if (code === 'language-not-supported' && localeIdx + 1 < locales.length) {
+        retryingNextLocale = true;
+        this._sttLocaleIndex = localeIdx + 1;
+        this._setVoiceStatus(`Switching speech recognition locale to ${locales[localeIdx + 1]}...`, 'listening');
+        setTimeout(() => this._launchSpeechRecognition(locales, localeIdx + 1, isAutoHandsFree), 80);
+        return;
+      }
+
       this.state.isListening = false;
-      this._syncAvatarStageState('Ready');
+      this._stopMicAnalyser();
       this._resetMicButtonUI();
+
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        this.state.handsFreeMode = false;
+        this._setVoiceStatus('Microphone speech permission blocked. Allow mic permission in browser settings and retry.', 'error');
+      } else if (code === 'audio-capture') {
+        this.state.handsFreeMode = false;
+        this._setVoiceStatus('No active microphone audio detected. Check your input device and retry.', 'error');
+      } else if (code === 'network') {
+        this._setVoiceStatus('Browser speech recognition requires an internet connection or HTTPS/localhost.', 'error');
+      } else if (code === 'no-speech') {
+        this._setVoiceStatus(isAutoHandsFree ? 'Did not catch voice — tap "🎙️ Speak to Tutor" anytime.' : 'No voice detected. Try speaking closer to the mic or type below.', 'info');
+      } else if (code !== 'aborted') {
+        this._setVoiceStatus(`Voice capture paused (${code}). Tap Speak or type your question.`, 'info');
+      }
+      this._syncAvatarStageState('Ready');
     };
 
     rec.onend = () => {
+      if (retryingNextLocale) return;
       this.state.isListening = false;
+      this._stopMicAnalyser();
       this._resetMicButtonUI();
       const input = document.getElementById('aiStudentChatInput');
-      const spoken = input ? input.value.trim() : finalTranscript.trim();
+      const spoken = (latestTranscript || finalTranscript || (input ? input.value : '')).trim();
       if (spoken) {
-        this.sendStudentMessage(null, 'chat', 'voice');
+        if (input) input.value = '';
+        this.sendStudentMessage(null, 'chat', 'voice', spoken);
       } else {
         this._syncAvatarStageState('Ready');
       }
     };
 
-    rec.start();
+    try {
+      rec.start();
+    } catch (e) {
+      this.state.isListening = false;
+      this._stopMicAnalyser();
+      this._resetMicButtonUI();
+      this._setVoiceStatus('Could not start speech listener. Tap "🎙️ Speak to Tutor" again.', 'error');
+    }
   },
 
   _resetMicButtonUI() {
@@ -613,6 +1183,134 @@ const NigerianAISchool = {
     if (phaseEl && phaseLabel) {
       phaseEl.textContent = phaseLabel;
     }
+  },
+
+  _startVisualizerLoop() {
+    if (this._visualizerRaf) return;
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return;
+
+    let phase = 0;
+    const drawFrame = () => {
+      const canvas = document.getElementById('aiAudioVisualizerCanvas');
+      if (!canvas) {
+        this._visualizerRaf = 0;
+        return;
+      }
+
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 10 && rect.height > 10) {
+        const targetW = Math.round(rect.width * dpr);
+        const targetH = Math.round(rect.height * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+      }
+
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const bars = 38;
+        const gap = w / bars;
+        const barW = Math.max(2.5 * dpr, gap * 0.56);
+        phase += this.state.isSpeaking ? 0.19 : (this.state.isListening ? 0.14 : 0.045);
+
+        // Gently decay boundary energy unless boundary events refresh it; keep floor pulse while actively speaking
+        if (this.state.isSpeaking) {
+          this._speakEnergy = Math.max(0.55, this._speakEnergy * 0.94);
+        } else {
+          this._speakEnergy *= 0.85;
+        }
+
+        let avgMicNorm = 0;
+        if (this.state.isListening && this._micAnalyser && this._micData) {
+          this._micAnalyser.getByteFrequencyData(this._micData);
+          let sum = 0;
+          for (let j = 0; j < this._micData.length; j++) sum += this._micData[j];
+          avgMicNorm = Math.min(1, (sum / (this._micData.length * 140)));
+        }
+
+        const micFill = document.getElementById('aiMicLevelFill');
+        if (micFill) {
+          const pct = this.state.isListening ? Math.min(100, Math.max(10, Math.round(avgMicNorm * 100))) : 0;
+          micFill.style.width = `${pct}%`;
+        }
+
+        const grad = ctx.createLinearGradient(0, 0, w, 0);
+        if (this.state.isListening) {
+          grad.addColorStop(0, '#38bdf8');
+          grad.addColorStop(0.5, '#fb7185');
+          grad.addColorStop(1, '#fde047');
+        } else if (this.state.isSpeaking) {
+          grad.addColorStop(0, '#34f5c5');
+          grad.addColorStop(0.5, '#60d5ff');
+          grad.addColorStop(1, '#ffd166');
+        } else {
+          grad.addColorStop(0, 'rgba(52, 245, 197, 0.45)');
+          grad.addColorStop(1, 'rgba(96, 213, 255, 0.45)');
+        }
+        ctx.fillStyle = grad;
+
+        for (let i = 0; i < bars; i++) {
+          let amp = 0.09 + 0.04 * Math.sin(phase + i * 0.42);
+          if (this.state.isSpeaking) {
+            const centerWeight = 1 - Math.abs((i - (bars - 1) / 2) / ((bars - 1) / 2)) * 0.42;
+            const syllabic = 0.45 + 0.55 * Math.abs(Math.sin(phase * 1.35 + i * 0.55) * Math.cos(phase * 0.72 - i * 0.25));
+            amp = Math.min(0.95, (0.18 + syllabic * 0.76 * this._speakEnergy) * centerWeight);
+          } else if (this.state.isListening) {
+            let liveBin = 0.18 + 0.2 * Math.abs(Math.sin(phase + i * 0.6));
+            if (this._micData && this._micData.length) {
+              const binIdx = Math.min(this._micData.length - 1, Math.floor((i / bars) * (this._micData.length * 0.75)));
+              liveBin = Math.max(0.14, this._micData[binIdx] / 210);
+            }
+            amp = Math.min(0.96, liveBin);
+          }
+
+          const bh = Math.max(4 * dpr, amp * (h * 0.86));
+          const x = i * gap + (gap - barW) / 2;
+          const y = h - bh;
+          if (typeof ctx.roundRect === 'function') {
+            ctx.beginPath();
+            ctx.roundRect(x, y, barW, bh, barW / 2);
+            ctx.fill();
+          } else {
+            ctx.fillRect(x, y, barW, bh);
+          }
+        }
+      }
+
+      this._visualizerRaf = window.requestAnimationFrame(drawFrame);
+    };
+
+    this._visualizerRaf = window.requestAnimationFrame(drawFrame);
+  },
+
+  _stopVisualizerLoop() {
+    if (this._visualizerRaf && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(this._visualizerRaf);
+    }
+    this._visualizerRaf = 0;
+  },
+
+  exitClassroomMedia() {
+    this._speechRunId += 1;
+    this._clearSpeechTimers();
+    this._activeUtterances = [];
+    if (typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined') {
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+    }
+    if (this.state.recognition) {
+      try { this.state.recognition.abort(); } catch (e) {}
+      this.state.recognition = null;
+    }
+    this._stopMicAnalyser();
+    this._stopVisualizerLoop();
+    this.state.isSpeaking = false;
+    this.state.isListening = false;
   },
 
   /* ------------------------------------------------------------------------
@@ -881,33 +1579,237 @@ const NigerianAISchool = {
   },
 
   /* ------------------------------------------------------------------------
-     5. STUDENT VIRTUAL CLASSROOM WORKFLOW
+     5. STUDENT VIRTUAL CLASSROOM & FULL-SCREEN INTERACTIVE WHITEBOARD STUDIO
      ------------------------------------------------------------------------ */
   async openStudentClassroom() {
+    this.initVoiceEngine();
     const tutors = this.getDefaultTutors().filter(t => t.is_active);
     if (!tutors.find(t => t.id === this.state.selectedTutorId) && tutors[0]) {
       this.state.selectedTutorId = tutors[0].id;
     }
+    this.state.studentSubTab = 'classroom';
+    this.state.isFullscreenStudio = true;
 
     if (this.state.messages.length === 0) {
-      await this.startNewLessonSession(false);
+      await this.startNewLessonSession(this.state.audioUnlocked);
     } else {
       this.renderStudentHub();
     }
   },
 
   switchStudentSubTab(tab) {
+    if (tab !== 'classroom') {
+      this.exitClassroomMedia();
+      if (typeof document !== 'undefined') {
+        document.body.classList.remove('ai-studio-fullscreen-open');
+        if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+    } else {
+      this.state.isFullscreenStudio = true;
+    }
     this.state.studentSubTab = tab;
     this.renderStudentHub();
   },
 
-  selectLevelFilter(level) {
+  toggleFullscreenStudio(force) {
+    const next = typeof force === 'boolean' ? force : !this.state.isFullscreenStudio;
+    this.state.isFullscreenStudio = next;
+    if (!next && typeof document !== 'undefined') {
+      document.body.classList.remove('ai-studio-fullscreen-open');
+      if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+    this.renderStudentHub();
+  },
+
+  toggleNativeFullscreen() {
+    if (typeof document === 'undefined') return;
+    if (!document.fullscreenElement) {
+      const target = document.getElementById('aiFullscreenStudioRoot') || document.documentElement;
+      if (target && typeof target.requestFullscreen === 'function') {
+        target.requestFullscreen().catch(() => {});
+      }
+    } else if (typeof document.exitFullscreen === 'function') {
+      document.exitFullscreen().catch(() => {});
+    }
+  },
+
+  toggleChatDrawer(force) {
+    this.state.chatDrawerOpen = typeof force === 'boolean' ? force : !this.state.chatDrawerOpen;
+    this.renderStudentHub();
+  },
+
+  toggleObjectivesOverlay() {
+    this.state.showObjectivesOverlay = !this.state.showObjectivesOverlay;
+    this.renderStudentHub();
+  },
+
+  setWhiteboardTool(tool) {
+    this.state.whiteboardTool = tool === 'eraser' ? 'eraser' : 'pen';
+    this.renderStudentHub();
+  },
+
+  setWhiteboardColor(color) {
+    this.state.whiteboardTool = 'pen';
+    this.state.whiteboardColor = color || '#fde047';
+    this.renderStudentHub();
+  },
+
+  undoWhiteboardStroke() {
+    const topicId = this.state.selectedTopicId;
+    const strokes = this.state.whiteboardStrokesByTopic[topicId];
+    if (Array.isArray(strokes) && strokes.length > 0) {
+      strokes.pop();
+      this._redrawWhiteboardCanvas();
+    }
+  },
+
+  clearWhiteboardDrawing() {
+    const topicId = this.state.selectedTopicId;
+    this.state.whiteboardStrokesByTopic[topicId] = [];
+    this._redrawWhiteboardCanvas();
+  },
+
+  _initWhiteboardCanvas() {
+    const canvas = document.getElementById('aiWhiteboardDrawCanvas');
+    if (!canvas || typeof window === 'undefined') return;
+
+    const sizeAndRedraw = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (rect.width > 10 && rect.height > 10) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+      }
+      this._redrawWhiteboardCanvas();
+    };
+
+    sizeAndRedraw();
+
+    if (!this._wbResizeBound) {
+      this._wbResizeBound = true;
+      window.addEventListener('resize', () => this._redrawWhiteboardCanvas());
+    }
+
+    if (canvas.dataset.wbBound === '1') return;
+    canvas.dataset.wbBound = '1';
+
+    const getNormPt = (e) => {
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))),
+        y: Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)))
+      };
+    };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      const topicId = this.state.selectedTopicId;
+      if (!Array.isArray(this.state.whiteboardStrokesByTopic[topicId])) {
+        this.state.whiteboardStrokesByTopic[topicId] = [];
+      }
+      const pt = getNormPt(e);
+      const stroke = {
+        tool: this.state.whiteboardTool,
+        color: this.state.whiteboardColor,
+        width: this.state.whiteboardTool === 'eraser' ? 18 : this.state.whiteboardLineWidth,
+        points: [pt]
+      };
+      this.state.whiteboardStrokesByTopic[topicId].push(stroke);
+      this._wbDrawing = stroke;
+      const hint = document.getElementById('aiWbSketchHint');
+      if (hint) hint.style.opacity = '0';
+      this._redrawWhiteboardCanvas();
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!this._wbDrawing) return;
+      const pt = getNormPt(e);
+      this._wbDrawing.points.push(pt);
+      this._redrawWhiteboardCanvas();
+    });
+
+    const endStroke = () => {
+      this._wbDrawing = null;
+    };
+    canvas.addEventListener('pointerup', endStroke);
+    canvas.addEventListener('pointercancel', endStroke);
+  },
+
+  _redrawWhiteboardCanvas() {
+    const canvas = document.getElementById('aiWhiteboardDrawCanvas');
+    if (!canvas) return;
+    const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 10 && rect.height > 10) {
+      const targetW = Math.round(rect.width * dpr);
+      const targetH = Math.round(rect.height * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const strokes = this.state.whiteboardStrokesByTopic[this.state.selectedTopicId] || [];
+    const hint = document.getElementById('aiWbSketchHint');
+    if (hint) hint.style.opacity = strokes.length > 0 ? '0' : '1';
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    for (const st of strokes) {
+      if (!st.points || st.points.length === 0) continue;
+      ctx.save();
+      if (st.tool === 'eraser') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.strokeStyle = 'rgba(0,0,0,1)';
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = st.color || '#fde047';
+      }
+      ctx.lineWidth = (st.width || 3.5) * dpr;
+      ctx.beginPath();
+      const first = st.points[0];
+      ctx.moveTo(first.x * w, first.y * h);
+      if (st.points.length === 1) {
+        ctx.lineTo(first.x * w + 0.5, first.y * h + 0.5);
+      } else {
+        for (let i = 1; i < st.points.length; i++) {
+          ctx.lineTo(st.points[i].x * w, st.points[i].y * h);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  },
+
+  async selectTutorQuick(tutorId) {
+    this.unlockAudioEngine(false);
+    this.state.selectedTutorId = tutorId;
+    await this.startNewLessonSession(true);
+  },
+
+  async selectLevelFilter(level) {
     this.state.selectedLevel = level;
     const mods = this.getAuthorizedModulesForStudent(level);
     if (mods.length > 0 && !mods.find(m => m.id === this.state.selectedTopicId)) {
       this.state.selectedTopicId = mods[0].id;
     }
-    this.renderStudentHub();
+    if (this.state.studentSubTab === 'classroom') {
+      await this.startNewLessonSession(this.state.audioUnlocked);
+    } else {
+      this.renderStudentHub();
+    }
   },
 
   getAuthorizedModulesForStudent(levelFilter = null) {
@@ -924,6 +1826,7 @@ const NigerianAISchool = {
   },
 
   async selectTutorAndStart(tutorId) {
+    this.unlockAudioEngine(false);
     this.state.selectedTutorId = tutorId;
     const tutor = this.getDefaultTutors().find(t => t.id === tutorId);
     if (tutor && !tutor.approved_levels.includes(this.state.selectedLevel)) {
@@ -935,6 +1838,7 @@ const NigerianAISchool = {
       this.state.selectedTopicId = matchingMods[0].id;
     }
     this.state.studentSubTab = 'classroom';
+    this.state.isFullscreenStudio = true;
     await this.startNewLessonSession(true);
   },
 
@@ -946,10 +1850,11 @@ const NigerianAISchool = {
       const matchingTutor = this.getDefaultTutors().find(t => t.is_active && t.approved_subjects.some(s => s.toLowerCase().includes(mod.subject.toLowerCase())));
       if (matchingTutor) this.state.selectedTutorId = matchingTutor.id;
     }
-    await this.startNewLessonSession(true);
+    await this.startNewLessonSession(this.state.audioUnlocked);
   },
 
   async startNewLessonSession(speakOpening = false) {
+    if (speakOpening) this.unlockAudioEngine(false);
     const tutors = this.getDefaultTutors().filter(t => t.is_active);
     const tutor = tutors.find(t => t.id === this.state.selectedTutorId) || tutors[0] || this.getDefaultTutors()[0];
     const module = this.getCurriculumModules().find(m => m.id === this.state.selectedTopicId) || this.getCurriculumModules()[0];
@@ -966,7 +1871,6 @@ const NigerianAISchool = {
     let openingReply = `Welcome to our virtual classroom, ${firstName}! I am **${tutor.name}** (*Verified AI Digital Educator*).\n\nToday in **${module.class_name} ${module.subject}**, our topic is **${module.topic}** (*${module.subtopic}*).\n\n**Learning Objectives:**\n${objBullets}\n\nI have written **Step 1** on our digital whiteboard. Feel free to speak with the microphone or type below—ready to begin?`;
     let citations = [{ source: module.source_reference, version: module.curriculum_version, topic: module.topic }];
 
-    // Attempt backend session creation if live backend has the route deployed, otherwise run seamlessly on Testing Base
     if (typeof schoolModel !== 'undefined' && !schoolModel.isFrontendDemo()) {
       try {
         const res = await schoolModel.safeFetch('api/ai/index.php?action=start_session', {
@@ -993,19 +1897,25 @@ const NigerianAISchool = {
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }
     ];
+    this.state.liveCaptionRole = 'tutor';
+    this.state.liveCaptionText = this._chunkSpeechText(openingReply)[0] || openingReply;
 
     this.renderStudentHub();
     if (speakOpening && !this.state.speakerMuted) {
-      this.speakTutorText(openingReply);
+      this.speakTutorText(openingReply, { allowHandsFree: false });
     }
   },
 
   async sendStudentMessage(event, intent = 'chat', modality = 'text', presetText = '') {
     if (event) event.preventDefault();
+    this.unlockAudioEngine(false);
+
     const input = document.getElementById('aiStudentChatInput');
     const rawMsg = presetText || (input ? input.value.trim() : '');
     if (!rawMsg) return;
     if (input && !presetText) input.value = '';
+
+    this.interruptTutorSpeech();
 
     const tutor = this.getDefaultTutors().find(t => t.id === this.state.selectedTutorId) || this.getDefaultTutors()[0];
     const module = this.getCurriculumModules().find(m => m.id === this.state.selectedTopicId) || this.getCurriculumModules()[0];
@@ -1017,6 +1927,9 @@ const NigerianAISchool = {
       text: rawMsg,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     });
+    this.state.teachingPhase = '🤔 Tutor Thinking...';
+    this.state.liveCaptionRole = 'student';
+    this.state.liveCaptionText = rawMsg;
     this.renderStudentHub();
 
     // 1. Check safeguarding & human escalation first
@@ -1040,7 +1953,7 @@ const NigerianAISchool = {
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       });
       this.renderStudentHub();
-      this.speakTutorText(safety.safe_reply);
+      this.speakTutorText(safety.safe_reply, { allowHandsFree: false });
       return;
     }
 
@@ -1403,8 +2316,215 @@ const NigerianAISchool = {
         ` : ''}
       `;
     } else {
-      // Main Live Virtual Classroom View
+      // Main Live Virtual Classroom View (Full-Screen Studio + Whiteboard Default)
       const steps = activeModule.whiteboard_steps || [];
+      const isFs = !!this.state.isFullscreenStudio;
+      const captionRole = this.state.liveCaptionRole || 'tutor';
+      const captionText = this.state.liveCaptionText || (this.state.messages.length ? this._chunkSpeechText(this.state.messages[this.state.messages.length - 1].text)[0] : 'Tap "Start Interactive Voice Lesson" to hear and see your AI Tutor speak.');
+      const chalkColors = [
+        { hex: '#ffffff', label: 'White Chalk' },
+        { hex: '#fde047', label: 'Yellow Chalk' },
+        { hex: '#38bdf8', label: 'Sky Blue Chalk' },
+        { hex: '#34d399', label: 'Emerald Chalk' },
+        { hex: '#fb7185', label: 'Coral Chalk' }
+      ];
+
+      const dialogueHtml = this.state.messages.map(m => `
+        <div class="ai-msg-bubble ${m.role === 'student' ? 'student' : 'tutor'}">
+          <div class="ai-msg-meta">
+            <span>${m.role === 'student' ? '🧑🏾‍🎓 You' : `🤖 ${this.escapeHtml(m.senderName)}`}</span>
+            <span>• ${m.modality === 'voice' ? '🎙️ Spoken' : '⌨️ Text'}</span>
+            <span>• ${this.escapeHtml(m.time || '')}</span>
+          </div>
+          <div>${this.formatRichText(m.text)}</div>
+          ${(m.citations && m.citations.length > 0) ? `
+            <div class="ai-citation-tag">📖 Grounded in: ${this.escapeHtml(m.citations[0].source)} (${this.escapeHtml(m.citations[0].version)})</div>
+          ` : ''}
+        </div>
+      `).join('');
+
+      if (isFs) {
+        if (typeof document !== 'undefined') document.body.classList.add('ai-studio-fullscreen-open');
+        mount.innerHTML = `
+          <div class="ai-studio-shell is-fullscreen" id="aiFullscreenStudioRoot">
+            <header class="ai-studio-topbar">
+              <div class="ai-studio-brand">
+                <span class="ai-pill-verified">🤖 Verified AI Educator</span>
+                <span class="ai-studio-meta-pill">🔒 Camera Off · ${gov.daily_minutes_per_student}m/day</span>
+              </div>
+
+              <div class="ai-studio-selectors">
+                <select aria-label="Choose AI Tutor" onchange="NigerianAISchool.selectTutorQuick(this.value)" class="ai-studio-select">
+                  ${tutors.map(t => `<option value="${t.id}" ${t.id === activeTutor.id ? 'selected' : ''}>👩🏾‍🏫 ${this.escapeHtml(t.name)}</option>`).join('')}
+                </select>
+                <select aria-label="Education Level" onchange="NigerianAISchool.selectLevelFilter(this.value)" class="ai-studio-select">
+                  <option value="Primary" ${this.state.selectedLevel === 'Primary' ? 'selected' : ''}>Primary 1–6</option>
+                  <option value="JSS" ${this.state.selectedLevel === 'JSS' ? 'selected' : ''}>JSS 1–3</option>
+                  <option value="SSS" ${this.state.selectedLevel === 'SSS' ? 'selected' : ''}>SSS 1–3</option>
+                </select>
+                <select aria-label="Lesson Topic" onchange="NigerianAISchool.changeLessonTopic(this.value)" class="ai-studio-select ai-studio-select-wide">
+                  ${modulesForLevel.map(m => `
+                    <option value="${m.id}" ${m.id === activeModule.id ? 'selected' : ''}>${this.escapeHtml(m.class_name)} · ${this.escapeHtml(m.subject)} — ${this.escapeHtml(m.topic)}</option>
+                  `).join('')}
+                </select>
+              </div>
+
+              <div class="ai-studio-top-actions">
+                <button type="button" class="ai-ctrl-chip ${this.state.chatDrawerOpen ? 'is-active' : ''}" onclick="NigerianAISchool.toggleChatDrawer()">💬 Chat (${this.state.messages.length})</button>
+                <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.switchStudentSubTab('practice')">📝 Quiz</button>
+                <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.switchStudentSubTab('progress')">📈 Progress</button>
+                <button type="button" class="ai-ctrl-chip ai-chip-escalate" onclick="NigerianAISchool.requestHumanEducatorPrompt()">🧑‍🏫 Human Teacher</button>
+                <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.toggleNativeFullscreen()" title="Expand to browser OS fullscreen">⛶</button>
+                <button type="button" class="ai-ctrl-chip ai-chip-exit" onclick="NigerianAISchool.toggleFullscreenStudio(false)">✕ Exit Full Screen</button>
+              </div>
+            </header>
+
+            <main class="ai-studio-main">
+              <!-- LEFT PANE: Full-Height Photorealistic Nigerian AI Tutor Stage + Audio-Visual Engine -->
+              <section class="ai-avatar-stage-card is-studio">
+                <div class="ai-avatar-viewport ${this.state.isSpeaking ? 'is-speaking' : ''} ${this.state.isListening ? 'is-listening' : ''}" id="aiAvatarViewport">
+                  <img class="ai-avatar-live-img" src="${this.escapeHtml(this.resolveTutorImage(activeTutor.avatar_url))}" alt="${this.escapeHtml(activeTutor.name)}">
+                  <div class="ai-stage-speak-aura" aria-hidden="true"></div>
+
+                  <div class="ai-stage-top-overlays">
+                    <span class="ai-stage-badge">🤖 AI DIGITAL EDUCATOR</span>
+                    <span class="ai-stage-phase-pill" id="aiStagePhasePill">${this.escapeHtml(this.state.teachingPhase)}</span>
+                  </div>
+
+                  ${!this.state.audioUnlocked ? `
+                    <button type="button" id="aiStartVoiceCta" class="ai-start-voice-cta" onclick="NigerianAISchool.startVoiceLessonNow()">
+                      🔊 Start Interactive Voice Lesson
+                    </button>
+                  ` : ''}
+
+                  <div class="ai-stage-av-stack">
+                    <canvas id="aiAudioVisualizerCanvas" class="ai-visualizer-canvas" aria-label="Real-time voice audio spectrum"></canvas>
+
+                    <div id="aiLiveCaptionBar" class="ai-live-caption-bar role-${captionRole}">
+                      <span class="ai-caption-speaker">${captionRole === 'student' ? '🧑🏾‍🎓 You (Speaking)' : '🤖 Tutor Live Voice'}:</span>
+                      <span class="ai-caption-text">${this.escapeHtml(captionText)}</span>
+                    </div>
+
+                    <div class="ai-stage-tutor-meta">
+                      <div>
+                        <strong style="display:block; font-size:1.05rem; color:#ffffff;">${this.escapeHtml(activeTutor.name)}</strong>
+                        <small style="color:#cbd5e1; font-size:.75rem;">${this.escapeHtml(activeTutor.role_badge)} · ${this.escapeHtml(activeTutor.heritage)}</small>
+                      </div>
+                      <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.startVoiceLessonNow()" title="Replay tutor audio aloud">🔊 Replay Voice</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="ai-stage-controls-panel">
+                  <div class="ai-voice-btn-row">
+                    <button type="button" class="ai-mic-btn ${this.state.isListening ? 'recording' : ''}" id="aiMicToggleBtn" onclick="NigerianAISchool.toggleVoiceListening()">
+                      ${this.state.isListening ? '⏹️ Done Speaking (Send)' : '🎙️ Speak to Tutor'}
+                    </button>
+                    <button type="button" id="aiHandsFreeBtn" class="ai-ctrl-chip ${this.state.handsFreeMode ? 'is-active' : ''}" onclick="NigerianAISchool.toggleHandsFreeMode()" title="Auto-listen right after tutor finishes speaking">
+                      ${this.state.handsFreeMode ? '🔁 Hands-Free: On' : '🔁 Hands-Free: Off'}
+                    </button>
+                    <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.interruptTutorSpeech()" title="Interrupt tutor immediately">
+                      ✋ Pause
+                    </button>
+                    <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.toggleSpeakerMute()" title="Mute or unmute tutor audio">
+                      ${this.state.speakerMuted ? '🔇 Muted' : '🔊 Audio On'}
+                    </button>
+                  </div>
+
+                  <div class="ai-mic-meter-row">
+                    <span style="font-size:.7rem; font-weight:700; color:#94a3b8; white-space:nowrap;">🎙️ Mic Input:</span>
+                    <div class="ai-mic-level-track"><div id="aiMicLevelFill" class="ai-mic-level-fill"></div></div>
+                  </div>
+
+                  <div id="aiVoiceStatusBanner" class="ai-voice-status tone-${this.state.voiceStatusTone || 'info'}">
+                    ${this.escapeHtml(this.state.voiceStatusText)}
+                  </div>
+                </div>
+              </section>
+
+              <!-- RIGHT PANE: Full-Height Interactive Digital Whiteboard + Student Chalk Canvas -->
+              <section class="ai-whiteboard-studio">
+                <div class="ai-wb-header">
+                  <div>
+                    <span class="ai-wb-kicker">INTERACTIVE DIGITAL WHITEBOARD · ${this.escapeHtml(activeModule.class_name)} ${this.escapeHtml(activeModule.subject)}</span>
+                    <span class="ai-wb-title">${this.escapeHtml(wb.title || activeModule.topic)}</span>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:.4rem; flex-wrap:wrap;">
+                    <span class="badge badge-gold" style="font-size:.72rem;">Step ${Math.min(steps.length, this.state.whiteboardStepIndex + 1)} of ${Math.max(1, steps.length)}</span>
+                    <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.stepWhiteboard(-1)">◀ Prev</button>
+                    <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.stepWhiteboard(1)">Next ▶</button>
+                    <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.speakCurrentWhiteboardStep()">🔊 Read Step</button>
+                    <button type="button" class="ai-ctrl-chip ${this.state.showObjectivesOverlay ? 'is-active' : ''}" onclick="NigerianAISchool.toggleObjectivesOverlay()">📚 Objectives</button>
+                  </div>
+                </div>
+
+                ${this.state.showObjectivesOverlay ? `
+                  <div class="ai-wb-objectives-drawer">
+                    <strong>Learning Objectives (${this.escapeHtml(activeModule.source_reference)} · ${this.escapeHtml(activeModule.curriculum_version)}):</strong>
+                    <ul>${activeModule.learning_objectives.map(o => `<li>${this.escapeHtml(o)}</li>`).join('')}</ul>
+                  </div>
+                ` : ''}
+
+                <div class="ai-wb-step-board">
+                  <div class="ai-wb-equation">${this.escapeHtml(wb.equation || activeModule.subtopic)}</div>
+                  <div class="ai-wb-note">📌 ${this.escapeHtml(wb.note || '')}</div>
+                </div>
+
+                <div class="ai-wb-chalk-toolbar">
+                  <div style="display:flex; align-items:center; gap:.4rem; flex-wrap:wrap;">
+                    <span style="font-size:.72rem; font-weight:800; color:#94a3b8; margin-right:.2rem;">CHALK PEN:</span>
+                    ${chalkColors.map(c => `
+                      <button type="button" class="ai-chalk-swatch ${this.state.whiteboardTool === 'pen' && this.state.whiteboardColor === c.hex ? 'active' : ''}" style="background:${c.hex};" title="${c.label}" onclick="NigerianAISchool.setWhiteboardColor('${c.hex}')"></button>
+                    `).join('')}
+                    <button type="button" class="ai-ctrl-chip ${this.state.whiteboardTool === 'eraser' ? 'is-active' : ''}" onclick="NigerianAISchool.setWhiteboardTool('eraser')">🧽 Eraser</button>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:.35rem;">
+                    <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.undoWhiteboardStroke()">↩ Undo</button>
+                    <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.clearWhiteboardDrawing()">🗑️ Clear Board</button>
+                  </div>
+                </div>
+
+                <div class="ai-wb-canvas-wrap">
+                  <div id="aiWbSketchHint" class="ai-wb-sketch-hint">✏️ Interactive Sketch Pad — Write calculations, draw diagrams, or work out steps here with your mouse, pen, or finger.</div>
+                  <canvas id="aiWhiteboardDrawCanvas" class="ai-wb-draw-canvas"></canvas>
+                </div>
+              </section>
+            </main>
+
+            <footer class="ai-studio-dock">
+              <div class="ai-studio-quick-chips">
+                <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.sendStudentMessage(null, 'simpler', 'text', 'Please explain this in a simpler way with an everyday Nigerian example.')">💡 Simpler Example</button>
+                <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.sendStudentMessage(null, 'whiteboard', 'text', 'Walk me through the next worked step on the whiteboard.')">📐 Next Whiteboard Step</button>
+                <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.sendStudentMessage(null, 'check', 'text', 'Check my understanding with a short practice question.')">🎯 Test Me</button>
+              </div>
+              <form class="ai-studio-composer" onsubmit="NigerianAISchool.sendStudentMessage(event, 'chat', 'text')">
+                <input type="text" id="aiStudentChatInput" placeholder="Speak with 🎙️ or type a question / answer (e.g. A, B, C, or ask why)..." autocomplete="off">
+                <button type="submit" class="btn-primary" style="width:auto; min-height:44px; padding:0 1.25rem;">Send →</button>
+              </form>
+            </footer>
+
+            ${this.state.chatDrawerOpen ? `
+              <div class="ai-chat-drawer-backdrop" onclick="NigerianAISchool.toggleChatDrawer(false)"></div>
+              <aside class="ai-chat-drawer" aria-label="Lesson Conversation Transcript">
+                <div class="ai-chat-drawer-head">
+                  <strong>💬 Lesson Conversation (${this.state.messages.length})</strong>
+                  <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.toggleChatDrawer(false)">✕ Close</button>
+                </div>
+                <div class="ai-dialogue-stream" id="aiDialogueStream">${dialogueHtml}</div>
+              </aside>
+            ` : ''}
+          </div>
+        `;
+
+        const stream = document.getElementById('aiDialogueStream');
+        if (stream) stream.scrollTop = stream.scrollHeight;
+        this._initWhiteboardCanvas();
+        this._startVisualizerLoop();
+        return;
+      }
+
+      if (typeof document !== 'undefined') document.body.classList.remove('ai-studio-fullscreen-open');
+
       bodyHtml = `
         <!-- Lesson Topic & Level Selector Bar -->
         <div class="card" style="padding:.9rem 1.1rem; margin-bottom:1.1rem; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.8rem;">
@@ -1425,28 +2545,39 @@ const NigerianAISchool = {
             </label>
           </div>
           <div style="display:flex; gap:.45rem; flex-wrap:wrap;">
+            <button type="button" class="btn-sm btn-primary" onclick="NigerianAISchool.toggleFullscreenStudio(true)">⛶ Enter Full-Screen Studio</button>
             <button type="button" class="btn-sm btn-sm-outline" onclick="NigerianAISchool.switchStudentSubTab('tutors')">👩🏾‍🏫 Switch AI Tutor</button>
-            <button type="button" class="btn-sm btn-primary" onclick="NigerianAISchool.startNewLessonSession(true)">🔄 Restart & Speak Intro</button>
+            <button type="button" class="btn-sm btn-sm-outline" onclick="NigerianAISchool.startNewLessonSession(true)">🔄 Restart & Speak Intro</button>
           </div>
         </div>
 
         <div class="ai-classroom-grid">
-          <!-- LEFT COLUMN: Photorealistic Nigerian AI Tutor Stage + Lesson Objectives -->
           <div style="display:grid; gap:1rem;">
             <div class="ai-avatar-stage-card">
               <div class="ai-avatar-viewport ${this.state.isSpeaking ? 'is-speaking' : ''} ${this.state.isListening ? 'is-listening' : ''}" id="aiAvatarViewport">
                 <img class="ai-avatar-live-img" src="${this.escapeHtml(this.resolveTutorImage(activeTutor.avatar_url))}" alt="${this.escapeHtml(activeTutor.name)}">
+                <div class="ai-stage-speak-aura" aria-hidden="true"></div>
                 <div class="ai-stage-top-overlays">
                   <span class="ai-stage-badge">🤖 AI DIGITAL EDUCATOR</span>
                   <span class="ai-stage-phase-pill" id="aiStagePhasePill">${this.escapeHtml(this.state.teachingPhase)}</span>
                 </div>
-                <div class="ai-stage-bottom-bar">
-                  <div>
-                    <strong style="display:block; font-size:1.02rem; color:#ffffff;">${this.escapeHtml(activeTutor.name)}</strong>
-                    <small style="color:#cbd5e1; font-size:.74rem;">${this.escapeHtml(activeTutor.role_badge)}</small>
+                ${!this.state.audioUnlocked ? `
+                  <button type="button" id="aiStartVoiceCta" class="ai-start-voice-cta" onclick="NigerianAISchool.startVoiceLessonNow()">
+                    🔊 Start Interactive Voice Lesson
+                  </button>
+                ` : ''}
+                <div class="ai-stage-av-stack">
+                  <canvas id="aiAudioVisualizerCanvas" class="ai-visualizer-canvas" aria-label="Real-time voice audio spectrum"></canvas>
+                  <div id="aiLiveCaptionBar" class="ai-live-caption-bar role-${captionRole}">
+                    <span class="ai-caption-speaker">${captionRole === 'student' ? '🧑🏾‍🎓 You (Speaking)' : '🤖 Tutor Live Voice'}:</span>
+                    <span class="ai-caption-text">${this.escapeHtml(captionText)}</span>
                   </div>
-                  <div class="ai-voice-waveform" title="Tutor Voice Activity" aria-hidden="true">
-                    <span></span><span></span><span></span><span></span><span></span><span></span>
+                  <div class="ai-stage-tutor-meta">
+                    <div>
+                      <strong style="display:block; font-size:1.02rem; color:#ffffff;">${this.escapeHtml(activeTutor.name)}</strong>
+                      <small style="color:#cbd5e1; font-size:.74rem;">${this.escapeHtml(activeTutor.role_badge)}</small>
+                    </div>
+                    <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.startVoiceLessonNow()">🔊 Replay</button>
                   </div>
                 </div>
               </div>
@@ -1454,38 +2585,23 @@ const NigerianAISchool = {
               <div class="ai-stage-controls-panel">
                 <div class="ai-voice-btn-row">
                   <button type="button" class="ai-mic-btn ${this.state.isListening ? 'recording' : ''}" id="aiMicToggleBtn" onclick="NigerianAISchool.toggleVoiceListening()">
-                    ${this.state.isListening ? '⏹️ Stop Listening (Send)' : '🎙️ Speak to Tutor'}
+                    ${this.state.isListening ? '⏹️ Done Speaking (Send)' : '🎙️ Speak to Tutor'}
                   </button>
-                  <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.interruptTutorSpeech()" title="Interrupt tutor speech immediately">
-                    ✋ Interrupt
-                  </button>
-                  <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.toggleSpeakerMute()" title="Mute or unmute AI tutor voice">
-                    ${this.state.speakerMuted ? '🔇 Unmute Voice' : '🔊 Voice On'}
+                  <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.interruptTutorSpeech()">✋ Pause</button>
+                  <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.toggleSpeakerMute()">
+                    ${this.state.speakerMuted ? '🔇 Muted' : '🔊 Voice On'}
                   </button>
                 </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; font-size:.72rem; color:#cbd5e1;">
-                  <span>📷 Student Camera: <strong>Off (Never Required)</strong></span>
-                  <span>Limit: ${gov.daily_minutes_per_student} mins/day</span>
+                <div class="ai-mic-meter-row">
+                  <span style="font-size:.7rem; font-weight:700; color:#94a3b8;">🎙️ Mic:</span>
+                  <div class="ai-mic-level-track"><div id="aiMicLevelFill" class="ai-mic-level-fill"></div></div>
                 </div>
+                <div id="aiVoiceStatusBanner" class="ai-voice-status tone-${this.state.voiceStatusTone || 'info'}">${this.escapeHtml(this.state.voiceStatusText)}</div>
               </div>
             </div>
-
-            <!-- Lesson Objectives & Approved NERDC Source Card -->
-            <section class="card" style="padding:1rem 1.15rem;">
-              <p class="eyebrow" style="margin-bottom:.25rem;">NERDC LESSON PANEL · ${this.escapeHtml(activeModule.class_name)}</p>
-              <h3 style="font-size:1rem; margin-bottom:.5rem;">${this.escapeHtml(activeModule.topic)}</h3>
-              <ul style="padding-left:1.15rem; margin:0 0 .75rem; font-size:.81rem; color:var(--text); display:grid; gap:.3rem;">
-                ${activeModule.learning_objectives.map(o => `<li>${this.escapeHtml(o)}</li>`).join('')}
-              </ul>
-              <div style="padding:.55rem .75rem; border-radius:10px; background:var(--bg); border:1px solid var(--border); font-size:.73rem; color:var(--muted);">
-                <strong>📚 Approved Source:</strong> ${this.escapeHtml(activeModule.source_reference)} (${this.escapeHtml(activeModule.curriculum_version)}) · <em>${this.escapeHtml(activeModule.licence_status)}</em>
-              </div>
-            </section>
           </div>
 
-          <!-- RIGHT COLUMN: Interactive Whiteboard + Conversational Tutor Dialogue -->
           <div style="display:grid; gap:1rem;">
-            <!-- Interactive Digital Whiteboard -->
             <div class="ai-whiteboard-card">
               <div class="ai-wb-header">
                 <div>
@@ -1494,47 +2610,27 @@ const NigerianAISchool = {
                 </div>
                 <div style="display:flex; align-items:center; gap:.4rem;">
                   <span class="badge badge-gold" style="font-size:.7rem;">Step ${Math.min(steps.length, this.state.whiteboardStepIndex + 1)} of ${Math.max(1, steps.length)}</span>
-                  <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.stepWhiteboard(-1)" title="Previous whiteboard step">◀ Prev</button>
-                  <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.stepWhiteboard(1)" title="Next whiteboard step">Next ▶</button>
+                  <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.stepWhiteboard(-1)">◀ Prev</button>
+                  <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.stepWhiteboard(1)">Next ▶</button>
+                  <button type="button" class="ai-ctrl-chip" onclick="NigerianAISchool.speakCurrentWhiteboardStep()">🔊 Read</button>
                 </div>
               </div>
               <div class="ai-wb-equation">${this.escapeHtml(wb.equation || activeModule.subtopic)}</div>
               <div class="ai-wb-note">📌 ${this.escapeHtml(wb.note || '')}</div>
             </div>
 
-            <!-- Live Spoken & Text Conversation Card -->
             <div class="ai-chat-card">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.5rem; padding-bottom:.6rem; margin-bottom:.5rem; border-bottom:1px solid var(--border);">
                 <strong style="font-size:.9rem; color:var(--text);">💬 Live Lesson Conversation (Voice & Text)</strong>
-                <button type="button" class="btn-sm btn-sm-outline" onclick="NigerianAISchool.switchStudentSubTab('practice')" style="font-size:.75rem;">
-                  📝 Open Topic Practice Quiz →
-                </button>
+                <button type="button" class="btn-sm btn-sm-outline" onclick="NigerianAISchool.switchStudentSubTab('practice')" style="font-size:.75rem;">📝 Open Topic Practice Quiz →</button>
               </div>
-
-              <div class="ai-dialogue-stream" id="aiDialogueStream">
-                ${this.state.messages.map(m => `
-                  <div class="ai-msg-bubble ${m.role === 'student' ? 'student' : 'tutor'}">
-                    <div class="ai-msg-meta">
-                      <span>${m.role === 'student' ? '🧑🏾‍🎓 You' : `🤖 ${this.escapeHtml(m.senderName)}`}</span>
-                      <span>• ${m.modality === 'voice' ? '🎙️ Spoken' : '⌨️ Text'}</span>
-                      <span>• ${this.escapeHtml(m.time || '')}</span>
-                    </div>
-                    <div>${this.formatRichText(m.text)}</div>
-                    ${(m.citations && m.citations.length > 0) ? `
-                      <div class="ai-citation-tag">📖 Grounded in: ${this.escapeHtml(m.citations[0].source)} (${this.escapeHtml(m.citations[0].version)})</div>
-                    ` : ''}
-                  </div>
-                `).join('')}
-              </div>
-
-              <!-- Quick Student Pedagogical & Safeguarding Controls -->
+              <div class="ai-dialogue-stream" id="aiDialogueStream">${dialogueHtml}</div>
               <div class="ai-quick-prompts">
                 <button type="button" class="ai-prompt-chip" onclick="NigerianAISchool.sendStudentMessage(null, 'simpler', 'text', 'Please explain this in a simpler way with an everyday Nigerian example.')">💡 Simpler Example</button>
                 <button type="button" class="ai-prompt-chip" onclick="NigerianAISchool.sendStudentMessage(null, 'whiteboard', 'text', 'Walk me through the next worked step on the whiteboard.')">📐 Next Whiteboard Step</button>
                 <button type="button" class="ai-prompt-chip" onclick="NigerianAISchool.sendStudentMessage(null, 'check', 'text', 'Check my understanding with a short practice question.')">🎯 Test My Understanding</button>
                 <button type="button" class="ai-prompt-chip escalate" onclick="NigerianAISchool.requestHumanEducatorPrompt()">🧑‍🏫 Request Human Teacher</button>
               </div>
-
               <form class="ai-composer-row" onsubmit="NigerianAISchool.sendStudentMessage(event, 'chat', 'text')">
                 <input type="text" id="aiStudentChatInput" placeholder="Ask ${this.escapeHtml(activeTutor.name)} anything, reply A/B/C/D, or tap 🎙️ Speak..." autocomplete="off">
                 <button type="submit" class="btn-primary" style="width:auto; min-height:46px; padding:0 1.25rem;">Send →</button>
@@ -1543,6 +2639,10 @@ const NigerianAISchool = {
           </div>
         </div>
       `;
+    }
+
+    if (typeof document !== 'undefined' && tab !== 'classroom') {
+      document.body.classList.remove('ai-studio-fullscreen-open');
     }
 
     mount.innerHTML = `
@@ -1556,7 +2656,7 @@ const NigerianAISchool = {
       </div>
 
       <div class="ai-hub-tabs" role="tablist">
-        <button type="button" class="ai-hub-tab ${tab === 'classroom' ? 'active' : ''}" onclick="NigerianAISchool.switchStudentSubTab('classroom')">🏫 Virtual Classroom</button>
+        <button type="button" class="ai-hub-tab ${tab === 'classroom' ? 'active' : ''}" onclick="NigerianAISchool.switchStudentSubTab('classroom')">🏫 Virtual Classroom (Full Screen)</button>
         <button type="button" class="ai-hub-tab ${tab === 'tutors' ? 'active' : ''}" onclick="NigerianAISchool.switchStudentSubTab('tutors')">👩🏾‍🏫 Nigerian AI Tutors (4)</button>
         <button type="button" class="ai-hub-tab ${tab === 'practice' ? 'active' : ''}" onclick="NigerianAISchool.switchStudentSubTab('practice')">📝 Practice & Assessment</button>
         <button type="button" class="ai-hub-tab ${tab === 'progress' ? 'active' : ''}" onclick="NigerianAISchool.switchStudentSubTab('progress')">📈 My Learning Progress</button>
@@ -1567,6 +2667,10 @@ const NigerianAISchool = {
 
     const stream = document.getElementById('aiDialogueStream');
     if (stream) stream.scrollTop = stream.scrollHeight;
+    if (tab === 'classroom') {
+      this._initWhiteboardCanvas();
+      this._startVisualizerLoop();
+    }
   },
 
   /* ------------------------------------------------------------------------
