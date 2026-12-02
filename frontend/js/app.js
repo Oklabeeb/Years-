@@ -883,6 +883,10 @@ window.openWorkspace = async function(pageId, triggerEl) {
 
   if (pageId === 'school') {
     await schoolController.loadAlocSchool('student');
+  } else if (pageId === 'ai-classroom') {
+    if (typeof NigerianAISchool !== 'undefined') {
+      await NigerianAISchool.openStudentClassroom();
+    }
   } else if (pageId === 'pastquestions') {
     await schoolController.loadStudentPastQuestions();
   } else if (pageId === 'textbooks') {
@@ -1670,6 +1674,10 @@ window.selectStaffWorkspaceDropdownItem = async function(pageId) {
   try {
     if (pageId === 'school') {
       await schoolController.loadAlocSchool('staff');
+    } else if (pageId === 'ai-supervision') {
+      if (typeof NigerianAISchool !== 'undefined') {
+        await NigerianAISchool.renderStaffSupervisionHub();
+      }
     } else if (pageId === 'chat') {
       await schoolController.openCampusChat('staffChatMount');
     } else if (pageId === 'roster') {
@@ -1744,6 +1752,10 @@ window.selectAdminWorkspaceDropdownItem = async function(pageId) {
   try {
     if (pageId === 'school') {
       await schoolController.loadAlocSchool('admin');
+    } else if (pageId === 'ai-governance') {
+      if (typeof NigerianAISchool !== 'undefined') {
+        NigerianAISchool.renderAdminGovernanceHub();
+      }
     } else if (pageId === 'chat') {
       await schoolController.openCampusChat('adminChatMount');
     } else if (pageId === 'paystack') {

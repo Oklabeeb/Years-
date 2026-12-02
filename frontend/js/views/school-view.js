@@ -393,7 +393,8 @@ const SchoolView = {
       leaderboard: 'Academic Leaderboard & Rankings',
       analytics: 'Academic Analytics & Exam Insights',
       notices: 'Official School Notices',
-      chat: 'Campus Chat & DMs'
+      chat: 'Campus Chat & DMs',
+      'ai-classroom': 'AI Virtual Classroom & Nigerian Tutors'
     };
     const activeTitle = titles[pageId] || 'Dashboard';
 
@@ -455,7 +456,8 @@ const SchoolView = {
       resources: 'Learning Resources Repository',
       payroll: 'My Salary & Remittance',
       leaderboard: 'Student Leaderboard',
-      notices: 'Notices & Bulletins Hub'
+      notices: 'Notices & Bulletins Hub',
+      'ai-supervision': 'AI Classroom Supervision & Safeguarding'
     };
     const activeTitle = titles[pageId] || 'Dashboard Overview';
 
@@ -510,7 +512,8 @@ const SchoolView = {
       leaderboard: 'School-Wide Leaderboard',
       notices: 'Notices & Bulletins Hub',
       admins: 'Administrator Governance Hub',
-      paystack: 'Paystack Payment Gateway'
+      paystack: 'Paystack Payment Gateway',
+      'ai-governance': 'AI School Governance & Cost Control'
     };
     const activeTitle = titles[pageId] || 'Overview';
 

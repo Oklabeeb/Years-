@@ -796,5 +796,147 @@ CREATE TABLE IF NOT EXISTS cbt_exam_questions (
     UNIQUE KEY uk_board_sub_yr_q (exam_board, canonical_subject, exam_year, question_number)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 39. Re-enable Foreign Key Checks
+-- 39. Nigerian AI School System — Additive Tables (Tutors, NERDC Curriculum, Virtual Classroom, Progress, Human Supervision & Cost Governance)
+CREATE TABLE IF NOT EXISTS ai_teachers (
+    id VARCHAR(40) PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    title VARCHAR(140) NOT NULL,
+    heritage_note VARCHAR(160) NOT NULL,
+    gender VARCHAR(20) NOT NULL,
+    avatar_url VARCHAR(255) NOT NULL,
+    voice_preset VARCHAR(80) NOT NULL DEFAULT 'ng-en-standard',
+    approved_levels JSON NOT NULL,
+    approved_subjects JSON NOT NULL,
+    teaching_style TEXT NOT NULL,
+    greeting_text TEXT NOT NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ai_curriculum_topics (
+    id VARCHAR(60) PRIMARY KEY,
+    education_level ENUM('Primary', 'JSS', 'SSS') NOT NULL,
+    class_name VARCHAR(30) NOT NULL,
+    subject VARCHAR(100) NOT NULL,
+    term VARCHAR(20) NOT NULL DEFAULT 'Term 1',
+    topic VARCHAR(180) NOT NULL,
+    subtopic VARCHAR(180) NULL,
+    learning_objectives JSON NOT NULL,
+    content_chunks JSON NOT NULL,
+    whiteboard_steps JSON NOT NULL,
+    practice_questions JSON NOT NULL,
+    source_reference VARCHAR(255) NOT NULL DEFAULT 'NERDC National Curriculum Framework (Approved School Edition)',
+    licence_status VARCHAR(120) NOT NULL DEFAULT 'School Authorised Educational Summary',
+    curriculum_version VARCHAR(30) NOT NULL DEFAULT 'v2026.1',
+    approval_status ENUM('draft', 'approved', 'archived') NOT NULL DEFAULT 'approved',
+    reviewed_by INT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_ai_curr_lvl_sub (education_level, subject, approval_status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ai_class_sessions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    session_token VARCHAR(64) NOT NULL UNIQUE,
+    student_id INT NOT NULL,
+    tutor_id VARCHAR(40) NOT NULL,
+    education_level VARCHAR(20) NOT NULL,
+    class_name VARCHAR(30) NOT NULL,
+    subject VARCHAR(100) NOT NULL,
+    topic_id VARCHAR(60) NOT NULL,
+    interaction_mode ENUM('text', 'voice') NOT NULL DEFAULT 'text',
+    status ENUM('active', 'completed', 'escalated') NOT NULL DEFAULT 'active',
+    lesson_step INT NOT NULL DEFAULT 1,
+    practice_score DECIMAL(5,2) NULL,
+    concise_summary TEXT NULL,
+    started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    ended_at TIMESTAMP NULL,
+    INDEX idx_ai_sess_student (student_id, status),
+    INDEX idx_ai_sess_tutor (tutor_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ai_session_messages (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    session_id INT NOT NULL,
+    sender_role ENUM('tutor', 'student', 'system', 'supervisor') NOT NULL,
+    modality ENUM('text', 'voice') NOT NULL DEFAULT 'text',
+    message_text TEXT NOT NULL,
+    whiteboard_data JSON NULL,
+    citations_json JSON NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_ai_msg_session (session_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ai_learning_progress (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id INT NOT NULL,
+    subject VARCHAR(100) NOT NULL,
+    class_name VARCHAR(30) NOT NULL,
+    topic_id VARCHAR(60) NOT NULL,
+    concept_understanding INT NOT NULL DEFAULT 0,
+    problem_solving INT NOT NULL DEFAULT 0,
+    knowledge_application INT NOT NULL DEFAULT 0,
+    retention_score INT NOT NULL DEFAULT 0,
+    practice_score INT NOT NULL DEFAULT 0,
+    sessions_completed INT NOT NULL DEFAULT 1,
+    support_area VARCHAR(255) NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_ai_prog_stu_topic (student_id, topic_id),
+    INDEX idx_ai_prog_student (student_id, subject)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ai_escalations (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    session_id INT NULL,
+    student_id INT NOT NULL,
+    student_name VARCHAR(120) NOT NULL,
+    tutor_id VARCHAR(40) NOT NULL,
+    subject VARCHAR(100) NOT NULL,
+    trigger_type ENUM('student_requested', 'safety_concern', 'distress', 'repeated_confusion', 'academic_review') NOT NULL,
+    severity ENUM('low', 'medium', 'high', 'critical') NOT NULL DEFAULT 'medium',
+    reason TEXT NOT NULL,
+    excerpt TEXT NULL,
+    status ENUM('open', 'in_review', 'resolved') NOT NULL DEFAULT 'open',
+    reviewed_by INT NULL,
+    reviewer_name VARCHAR(120) NULL,
+    resolution_notes TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    resolved_at TIMESTAMP NULL,
+    INDEX idx_ai_esc_status (status, severity)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ai_usage_logs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    session_id INT NULL,
+    provider_mode VARCHAR(30) NOT NULL DEFAULT 'testing_sandbox',
+    prompt_tokens INT NOT NULL DEFAULT 0,
+    completion_tokens INT NOT NULL DEFAULT 0,
+    voice_seconds INT NOT NULL DEFAULT 0,
+    avatar_seconds INT NOT NULL DEFAULT 0,
+    estimated_cost_usd DECIMAL(10,5) NOT NULL DEFAULT 0.00000,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_ai_usage_user_date (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ai_governance_settings (
+    id INT PRIMARY KEY DEFAULT 1,
+    operating_mode ENUM('testing_sandbox', 'live_hybrid') NOT NULL DEFAULT 'testing_sandbox',
+    ai_provider VARCHAR(40) NOT NULL DEFAULT 'sandbox_nerdc_engine',
+    voice_architecture ENUM('browser_speech_pipeline', 'chained_tts_stt', 'realtime_speech') NOT NULL DEFAULT 'browser_speech_pipeline',
+    avatar_mode ENUM('photorealistic_reactive_2d', 'live_stream_poc') NOT NULL DEFAULT 'photorealistic_reactive_2d',
+    daily_minutes_per_student INT NOT NULL DEFAULT 60,
+    daily_sessions_per_student INT NOT NULL DEFAULT 8,
+    max_concurrent_sessions INT NOT NULL DEFAULT 100,
+    session_timeout_minutes INT NOT NULL DEFAULT 30,
+    retention_days INT NOT NULL DEFAULT 90,
+    camera_default_off TINYINT(1) NOT NULL DEFAULT 1,
+    require_educator_approval TINYINT(1) NOT NULL DEFAULT 1,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO ai_governance_settings (id, operating_mode, ai_provider, voice_architecture, avatar_mode, daily_minutes_per_student, daily_sessions_per_student, max_concurrent_sessions, session_timeout_minutes, retention_days, camera_default_off, require_educator_approval)
+VALUES (1, 'testing_sandbox', 'sandbox_nerdc_engine', 'browser_speech_pipeline', 'photorealistic_reactive_2d', 60, 8, 100, 30, 90, 1, 1)
+ON DUPLICATE KEY UPDATE id=VALUES(id);
+
+-- 40. Re-enable Foreign Key Checks
 SET FOREIGN_KEY_CHECKS = 1;

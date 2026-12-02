@@ -3785,6 +3785,7 @@
   }
 </style>
 <link rel="stylesheet" href="portal-design.css?v=17">
+<link rel="stylesheet" href="css/ai-school.css?v=1">
 </head>
 <body class="welcome-active" data-active-portal="auth">
 
@@ -4074,6 +4075,11 @@
             <small style="color:var(--muted); font-size:.72rem;">Select section</small>
           </div>
           <div class="ws-dropdown-list">
+            <button type="button" class="ws-dropdown-link" data-page="ai-classroom" onclick="selectWorkspaceDropdownItem('ai-classroom')">
+              <span class="ws-icon">🤖</span>
+              <span class="ws-text">AI Virtual Classroom</span>
+              <span class="badge badge-green" style="margin-left:auto; font-size:.65rem; padding:.15rem .45rem;">AI Tutors</span>
+            </button>
             <button type="button" class="ws-dropdown-link" data-page="school" onclick="selectWorkspaceDropdownItem('school')">
               <span class="ws-icon">🏫</span>
               <span class="ws-text">School</span>
@@ -4269,6 +4275,18 @@
         </div>
 
         <div class="feature-hub-grid">
+          <div class="feature-hub-card" onclick="openWorkspace('ai-classroom')">
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                <div class="feature-hub-icon">🤖</div>
+                <span class="badge badge-green" style="font-size:.68rem;">Testing Base Live</span>
+              </div>
+              <h3 class="feature-hub-title">AI Virtual Classroom & Tutors</h3>
+              <p class="feature-hub-desc">Learn interactively by voice and text with photorealistic Nigerian AI educators, digital whiteboard, and NERDC lessons.</p>
+            </div>
+            <span class="feature-hub-action">Enter AI Classroom →</span>
+          </div>
+
           <div class="feature-hub-card" onclick="openWorkspace('school')">
             <div>
               <div class="feature-hub-icon">🎯</div>
@@ -5161,6 +5179,19 @@
       </div>
       <div id="studentChatMount"></div>
     </section>
+
+    <!-- STUDENT NIGERIAN AI VIRTUAL CLASSROOM & TUTORS PAGE -->
+    <section class="workspace-page hidden" id="page-ai-classroom">
+      <div class="workspace-page-top-nav">
+        <div class="workspace-crumb">
+          <button type="button" class="btn-sm btn-sm-outline" onclick="openWorkspace('dashboard')">← Back to Dashboard</button>
+          <span>/</span>
+          <strong>Nigerian AI Virtual Classroom & Personalised Tutor Studio</strong>
+        </div>
+        <span class="badge badge-green">AI-Led · Human-Supervised</span>
+      </div>
+      <div id="studentAiSchoolMount"></div>
+    </section>
   </main>
 </div>
 
@@ -5185,6 +5216,11 @@
             <small style="color:var(--muted); font-size:.72rem;">Select section</small>
           </div>
           <div class="ws-dropdown-list">
+            <button type="button" class="ws-dropdown-link" data-staff-page="ai-supervision" onclick="selectStaffWorkspaceDropdownItem('ai-supervision')">
+              <span class="ws-icon">🧑‍🏫</span>
+              <span class="ws-text">AI Classroom Supervision</span>
+              <span class="badge badge-gold" style="margin-left:auto; font-size:.65rem; padding:.15rem .45rem;">Safeguarding</span>
+            </button>
             <button type="button" class="ws-dropdown-link" data-staff-page="school" onclick="selectStaffWorkspaceDropdownItem('school')">
               <span class="ws-icon">🏫</span>
               <span class="ws-text">School</span>
@@ -5655,6 +5691,15 @@
             <p class="feature-hub-desc">National curriculum past question vault (1978–2026) across WAEC, JAMB, GCE, NECO & A'Levels.</p>
           </div>
           <span class="feature-hub-action">Open ALOC Station →</span>
+        </div>
+
+        <div class="feature-hub-card" onclick="selectStaffWorkspaceDropdownItem('ai-supervision')">
+          <div>
+            <div class="feature-hub-icon">🧑‍🏫</div>
+            <h3 class="feature-hub-title">AI Classroom Supervision</h3>
+            <p class="feature-hub-desc">Review flagged student AI sessions, respond to human-help escalations, and approve NERDC AI lesson modules.</p>
+          </div>
+          <span class="feature-hub-action">Open Supervision Hub →</span>
         </div>
 
         <div class="feature-hub-card" onclick="selectStaffWorkspaceDropdownItem('chat')">
@@ -6137,6 +6182,19 @@
       </div>
     </section>
   </div>
+
+  <!-- STAFF PAGE: AI CLASSROOM SUPERVISION & SAFEGUARDING -->
+  <div id="staffPage-ai-supervision" class="staff-workspace-page hidden" style="display:none; margin-bottom:2rem;">
+    <div class="workspace-page-top-nav">
+      <div class="workspace-crumb">
+        <button type="button" class="btn-sm btn-sm-outline" onclick="selectStaffWorkspaceDropdownItem('overview')">← Back to Overview</button>
+        <span>/</span>
+        <strong>AI Classroom Human Supervision, Escalations & Curriculum Review</strong>
+      </div>
+      <span class="badge badge-gold">Educator Oversight</span>
+    </div>
+    <div id="staffAiSupervisionMount"></div>
+  </div>
   </div> <!-- /#staffMainContent -->
 </div>
 
@@ -6161,6 +6219,11 @@
             <small style="color:var(--muted); font-size:.72rem;">Select section</small>
           </div>
           <div class="ws-dropdown-list">
+            <button type="button" class="ws-dropdown-link" data-admin-page="ai-governance" onclick="selectAdminWorkspaceDropdownItem('ai-governance')">
+              <span class="ws-icon">🤖</span>
+              <span class="ws-text">AI School Governance</span>
+              <span class="badge badge-green" style="margin-left:auto; font-size:.65rem; padding:.15rem .45rem;">Pilot</span>
+            </button>
             <button type="button" class="ws-dropdown-link" data-admin-page="verifications" onclick="selectAdminWorkspaceDropdownItem('verifications')">
               <span class="ws-icon">🎓</span>
               <span class="ws-text">Student Verifications</span>
@@ -6735,6 +6798,15 @@
           <p class="feature-hub-desc">Manage multi-board APIs (WAEC, JAMB, GCE, NECO, A'Levels 1978–2026), student custom timers, and question limits.</p>
         </div>
         <span class="feature-hub-action">Open ALOC Station →</span>
+      </div>
+
+      <div class="feature-hub-card" onclick="selectAdminWorkspaceDropdownItem('ai-governance')">
+        <div>
+          <div class="feature-hub-icon">🤖</div>
+          <h3 class="feature-hub-title">AI School & Cost Governance</h3>
+          <p class="feature-hub-desc">Manage photorealistic Nigerian AI tutors, Testing Base vs Hybrid API mode, NDPA retention, and cohort cost simulations.</p>
+        </div>
+        <span class="feature-hub-action">Open AI Governance →</span>
       </div>
 
       <div class="feature-hub-card" onclick="selectAdminWorkspaceDropdownItem('chat')">
@@ -8516,6 +8588,19 @@
     </div>
   </div>
   </div> <!-- /#adminPage-admins -->
+
+  <!-- ADMIN PAGE: AI SCHOOL GOVERNANCE & COST SIMULATOR -->
+  <div id="adminPage-ai-governance" class="admin-workspace-page hidden" style="display:none; margin-bottom:2rem;">
+    <div class="workspace-page-top-nav">
+      <div class="workspace-crumb">
+        <button type="button" class="btn-sm btn-sm-outline" onclick="selectAdminWorkspaceDropdownItem('overview')">← Back to Overview</button>
+        <span>/</span>
+        <strong>Nigerian AI School System — Tutor Configuration, Safety & Cost Governance</strong>
+      </div>
+      <span class="badge badge-green">Testing Base Active</span>
+    </div>
+    <div id="adminAiGovernanceMount"></div>
+  </div>
   </div> <!-- /#adminMainContent -->
 </div>
 
@@ -10115,9 +10200,10 @@
 
 <!-- JavaScript Modules -->
 <script src="js/libs/chart.umd.min.js"></script>
-<script src="js/models/school-model.js?v=42"></script>
-<script src="js/views/school-view.js?v=42"></script>
-<script src="js/controllers/school-controller.js?v=42"></script>
-<script src="js/app.js?v=42"></script>
+<script src="js/models/school-model.js?v=43"></script>
+<script src="js/views/school-view.js?v=43"></script>
+<script src="js/controllers/school-controller.js?v=43"></script>
+<script src="js/ai-school.js?v=1"></script>
+<script src="js/app.js?v=43"></script>
 </body>
 </html>
